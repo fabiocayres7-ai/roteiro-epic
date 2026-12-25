@@ -1,5 +1,5 @@
 // Guarda o app no celular para abrir sem internet. As filas nunca vêm daqui.
-const V = 'epic-1', SHELL = ['./', 'index.html', 'style.css', 'engine.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const V = 'epic-2', SHELL = ['./', 'index.html', 'style.css', 'engine.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', ...['magia', 'celestial', 'cometas', 'mina', 'pistas', 'castelo', 'lobo', 'berk'].map(n => `img/${n}.jpg`)];
 addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('epic-') && x !== V).map(x => caches.delete(x)))).then(() => clients.claim())));
 addEventListener('fetch', e => {

@@ -14,7 +14,7 @@ header button{background:#ffffff22;color:#fff}
 .act{display:flex;gap:10px;flex-wrap:wrap}.act button{flex:1 1 130px;font-weight:600}.pri{background:var(--accent)!important;color:#2a0905}.hero .sec{background:#ffffff22;color:#fff}
 .note{background:var(--field);border-radius:10px;padding:12px 14px;margin:14px 0;font-size:15px}
 .row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border-radius:0;border-bottom:1px solid var(--line);padding:12px 0}
-.row>span:first-child{flex:1}.row b{display:block;line-height:1.25}.row small{display:block}.row .num{font-size:25px;text-align:right;white-space:nowrap}.row .num small{font:13px system-ui}
+.row>span:not(.num){flex:1}.row b{display:block;line-height:1.25}.row small{display:block}.row .num{font-size:25px;text-align:right;white-space:nowrap}.row .num small{font:13px system-ui}
 .lo{color:var(--lo)}.mid{color:var(--mid)}.hi{color:var(--hi)}.done b{text-decoration:line-through;opacity:.65}
 svg.map{display:block;width:100%;max-width:460px;margin:auto}svg text{font-family:system-ui,sans-serif;text-anchor:middle;fill:var(--ink)}svg g[data-ride]{cursor:pointer}
 ol.plan{list-style:none;margin:0;padding:0}ol.plan li{display:grid;grid-template-columns:58px 1fr;gap:12px;position:relative;padding-bottom:4px}ol.plan time{font:700 18px "Josefin Sans",system-ui;padding-top:14px}ol.plan .row{border-left:3px solid var(--accent);border-bottom:0;padding:10px 0 10px 14px;margin-bottom:6px}
@@ -28,3 +28,24 @@ dialog{border:0;border-radius:18px 18px 0 0;background:var(--bg);color:var(--ink
 .bar{display:grid;grid-template-columns:44px 1fr 58px;gap:8px;align-items:center;font-size:14px;margin:4px 0}.bar i{display:block;height:14px;border-radius:3px;background:currentColor}.bar span:last-child{color:var(--ink)}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border-radius:10px;padding:6px 8px 6px 16px;display:none;align-items:center;justify-content:space-between;gap:12px}#toast.on{display:flex}#toast button{background:none;text-decoration:underline;font-weight:600}
 a{color:var(--link)}
+
+/* imagens */
+.th{width:64px;height:64px;object-fit:cover;border-radius:12px;flex:none;background:var(--field)}
+body[data-tab=agora] header{position:absolute;inset:0 0 auto;background:linear-gradient(#190829dd,#19082900);z-index:2;padding-bottom:36px}
+body[data-tab=agora] header button{background:#190829a6}
+.hero{display:flex;align-items:flex-end;min-height:min(620px,78svh);padding:150px 0 26px;background:linear-gradient(#19082900 22%,#190829b8 52%,#190829f5 82%),var(--art) center 20%/cover no-repeat,var(--night)}
+.hero .wrap{width:100%}.hero h2{font-size:clamp(34px,10vw,48px);text-wrap:balance;text-shadow:0 2px 18px #190829}.hero p{text-shadow:0 1px 8px #190829}
+.hero .sec{background:#ffffff2e;backdrop-filter:blur(8px)}.act button{border-radius:14px;min-height:52px}
+.cards{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px 8px;scroll-padding:16px;scrollbar-width:none}
+.card{flex:0 0 208px;scroll-snap-align:start;position:relative;padding:0 0 12px;text-align:left;border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.card img{width:100%;height:136px;object-fit:cover}.card b{padding:10px 14px 2px;line-height:1.2}.card small{padding:0 14px;margin-top:auto}
+.pill{position:absolute;top:10px;right:10px;background:#190829e0;color:#fff;border-radius:99px;padding:4px 12px;font:700 17px "Josefin Sans",system-ui}
+.cover{display:block;width:calc(100% + 36px);max-width:none;margin:-22px -18px 16px;height:200px;object-fit:cover}
+.item .head{display:flex;gap:12px;align-items:center}.item small{display:block}
+ol.plan .row{padding-left:12px;gap:10px}
+.done .th{filter:grayscale(1);opacity:.6}
+/* ilustração limpa no alto, texto sobre a parte que escurece */
+.hero{position:relative;isolation:isolate;min-height:0;padding:252px 0 26px;background:#190829}
+.hero::before{content:"";position:absolute;inset:0 0 auto;height:380px;z-index:-1;background:var(--art) center/cover no-repeat;-webkit-mask-image:linear-gradient(#000 52%,transparent);mask-image:linear-gradient(#000 52%,transparent)}
+@media(min-width:700px){.hero{padding-top:330px}.hero::before{height:500px}}
+ol.plan li{grid-template-columns:48px 1fr;gap:8px}ol.plan .th{width:52px;height:52px}ol.plan time{font-size:17px}ol.plan .num{font-size:21px}

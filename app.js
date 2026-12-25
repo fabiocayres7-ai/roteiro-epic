@@ -90,6 +90,11 @@
     st.prev = lv ? result.stops[0]?.it.id : null; save(); render();
   }
 
+  // ---- imagens: uma por atração marcante, a da área para o resto
+  const ART = { 'Stardust': 'cometas', 'Mine-Cart': 'mina', 'Werewolf': 'lobo' }, LAND_ART = { celestial: 'celestial', nintendo: 'pistas', dark: 'castelo', berk: 'berk', potter: 'magia' };
+  const art = i => `img/${ART[i.short] || LAND_ART[i.land] || 'celestial'}.jpg`;
+  const thumb = i => `<img class="th" src="${art(i)}" alt="" width="64" height="64" loading="lazy">`;
+
   // ---- telas
   const cls = w => w == null ? 'soft' : w <= 20 ? 'lo' : w <= 45 ? 'mid' : 'hi';
   const waitNow = r => { const c = result.ctx, l = c.live?.[r.id]; if (!result.lv) return null; if (l && l.status !== 'OPERATING') return { off: l.status === 'DOWN' ? 'parada' : l.status === 'REFURBISHMENT' ? 'reforma' : 'fechada' }; return { w: Math.max(0, E.wait(r, c.now, c)), est: !l || l.wait == null }; };
@@ -126,9 +131,9 @@
       else if (lv) hero = `<p>Vá agora para</p><h2>${esc(s.it.name)}</h2><div class="facts"><div><b>${s.it.meal ? s.it.dur : s.it.show ? hm(s.begin) : s.wait}</b><span>${s.it.meal ? 'min de pausa' : s.it.show ? 'sessão' : 'min de fila'}</span></div>${s.it.meal ? '' : `<div><b>${s.walk}</b><span>min a pé</span></div>`}<div><b>${hm(s.end)}</b><span>você sai</span></div></div><p>${esc(why(s))}</p><div class="act"><button class="pri" data-done="${s.it.id}">${s.it.meal ? 'Já comi' : 'Já fui'}</button><button class="sec" data-snooze="${s.it.id}">Agora não</button></div>`;
       else hero = `<p>${esc(dayName(d))}, parque das ${hm(ctx.day.open)} às ${hm(ctx.day.close)}</p><h2>Comece por ${esc(s.it.short)}</h2><p>Chegue ao portão às ${hm(ctx.start - 45)}. Roteiro com ${stops.length} paradas e umas ${Math.round(stops.reduce((a, x) => a + (x.it.show ? 0 : x.wait), 0) / 60)} horas de fila prevista no total.</p><div class="act"><button class="pri" data-tab="roteiro">Ver o roteiro</button><button class="sec" data-do="demo">Ver como fica no dia</button></div>`;
       const list = lv ? E.RIDES.map(r => ({ r, w: waitNow(r) })).filter(x => !x.w.off && !tooShort(x.r)).sort((a, b) => a.w.w - b.w.w).slice(0, 5) : [];
-      return `<section class="hero"><div class="wrap">${hero}</div></section><div class="wrap">
+      return `<section class="hero" style="--art:url(${art(s?.it || E.SHOWS[1])})"><div class="wrap">${hero}</div></section><div class="wrap">
       ${lv && Date.now() - liveStamp > 20 * 60000 ? '<p class="note">As filas não atualizam há mais de 20 minutos. Os tempos abaixo são previsão.</p>' : ''}
-      ${alts?.length ? `<h2>Se preferir outra</h2>${alts.slice(0, 3).map(a => `<button class="row" data-force="${a.it.id}"><span><b>${esc(a.it.name)}</b><small>${a.extra ? `Soma uns ${a.extra} min de fila e caminhada ao seu dia` : 'Dá no mesmo para o seu dia'}</small></span><span class="num ${a.it.show ? '' : cls(a.stop.wait)}">${stopNum(a.stop)}</span></button>`).join('')}` : ''}
+      ${alts?.length ? `<h2>Se preferir outra</h2><div class="cards">${alts.slice(0, 5).map(a => `<button class="card" data-force="${a.it.id}"><img src="${art(a.it)}" alt=""><span class="pill">${a.it.show ? hm(a.stop.begin) : `${a.stop.wait} min`}</span><b>${esc(a.it.name)}</b><small>${a.extra ? `Soma ${a.extra} min ao seu dia` : 'Dá no mesmo para o seu dia'}</small></button>`).join('')}</div>` : ''}
       ${st.force ? '<p style="margin-top:14px"><button data-do="unforce">Voltar para a sugestão do app</button></p>' : ''}
       <h2>${lv ? 'Filas no mapa' : 'Fila média esperada'}</h2>${map()}<p class="soft">Minutos de espera. ${lv ? 'O anel marca sua próxima parada.' : 'O anel marca a primeira parada.'}</p>
       ${list.length ? `<h2>Menores filas agora</h2>${list.map(x => rideRow(x.r)).join('')}` : ''}</div>`;
@@ -140,10 +145,10 @@
       ${demo ? '' : `<div class="chips">${ds.map(x => `<button data-date="${x}" aria-pressed="${x === d}">${esc(dayName(x))}</button>`).join('')}</div>`}
       ${lv ? '' : `<p class="soft">Quanto você espera de lotação?</p><div class="seg">${[[.75, 'Tranquilo'], [1, 'Normal'], [1.45, 'Cheio']].map(([v, n]) => `<button data-crowd="${v}" aria-pressed="${c === v}">${n}</button>`).join('')}</div>`}
       <p style="margin-top:14px">${lv ? 'O roteiro se refaz sozinho quando as filas mudam.' : `Parque das ${hm(ctx.day.open)} às ${hm(ctx.day.close)}${ctx.day.early ? `, entrada antecipada às ${hm(ctx.day.early)}` : ''}. Tempos previstos; no dia o app troca pelos reais.`}</p>
-      <ol class="plan">${stops.map(s => `<li><time>${hm(s.arrive)}</time><button class="row" data-ride="${s.it.id}"><span><b>${esc(s.it.name)}</b><small>${s.it.meal ? 'Onde você estiver' : `${E.LANDS[s.it.land].name}, ${s.walk} min a pé`}</small></span><span class="num ${s.it.meal || s.it.show ? '' : cls(s.wait)}">${stopNum(s)}</span></button></li>`).join('') || '<li><span></span><p>Nada pendente.</p></li>'}</ol>
+      <ol class="plan">${stops.map(s => `<li><time>${hm(s.arrive)}</time><button class="row" data-ride="${s.it.id}">${thumb(s.it)}<span><b>${esc(s.it.name)}</b><small>${s.it.meal ? 'Onde você estiver' : `${E.LANDS[s.it.land].name}, ${s.walk} min a pé`}</small></span><span class="num ${s.it.meal || s.it.show ? '' : cls(s.wait)}">${stopNum(s)}</span></button></li>`).join('') || '<li><span></span><p>Nada pendente.</p></li>'}</ol>
       ${stops.length ? `<p class="soft">Termina por volta das ${hm(result.end)}.</p>` : ''}
       ${missed.length ? `<p class="note">Não coube no dia: ${missed.map(m => esc(m.short)).join(', ')}. Tire algo em Ajustes para abrir espaço.</p>` : ''}
-      ${dn.length ? `<h2>Já feito</h2>${dn.map(id => `<button class="row done" data-undo="${id}"><span><b>${esc(E.byId[id].name)}</b><small>Toque para devolver ao roteiro</small></span></button>`).join('')}` : ''}</div>`;
+      ${dn.length ? `<h2>Já feito</h2>${dn.map(id => `<button class="row done" data-undo="${id}">${thumb(E.byId[id])}<span><b>${esc(E.byId[id].name)}</b><small>Toque para devolver ao roteiro</small></span></button>`).join('')}` : ''}</div>`;
     },
     filas() {
       const { lv, ctx } = result, val = r => { const w = waitNow(r); return !w ? r.avg * ctx.crowd : w.off ? 9999 : w.w; };
@@ -151,7 +156,7 @@
       const nextShow = s => (ctx.showTimes?.[s.id] || s.times).filter(t => t >= (lv ? ctx.now : 0));
       return `<div class="wrap"><h2>${lv ? 'Todas as filas agora' : 'Filas esperadas'}</h2>${lv ? '' : '<p class="soft">O parque está fechado. Estes são os tempos médios previstos para o dia escolhido.</p>'}
       <div class="seg"><button data-sort="fila" aria-pressed="${st.sort === 'fila'}">Menor fila</button><button data-sort="perto" aria-pressed="${st.sort === 'perto'}">Mais perto</button></div>${rs.map(rideRow).join('')}
-      <h2>Shows e encontros</h2>${ctx.showTimes ? '' : '<p class="soft">Horários de 25/12/2026, como referência. Os do dia aparecem quando o parque publica.</p>'}${E.SHOWS.map(s => { const n = nextShow(s); return `<button class="row" data-ride="${s.id}"><span><b>${esc(s.name)}</b><small>${n.length ? n.slice(1, 5).map(hm).join(', ') : 'Sem mais sessões hoje'}</small></span><span class="num">${n.length ? hm(n[0]) : '–'}</span></button>`; }).join('')}</div>`;
+      <h2>Shows e encontros</h2>${ctx.showTimes ? '' : '<p class="soft">Horários de 25/12/2026, como referência. Os do dia aparecem quando o parque publica.</p>'}${E.SHOWS.map(s => { const n = nextShow(s); return `<button class="row" data-ride="${s.id}">${thumb(s)}<span><b>${esc(s.name)}</b><small>${n.length ? n.slice(1, 5).map(hm).join(', ') : 'Sem mais sessões hoje'}</small></span><span class="num">${n.length ? hm(n[0]) : '–'}</span></button>`; }).join('')}</div>`;
     },
     ajustes() {
       const chk = (k, t, s) => `<label class="set"><span>${t}<small>${s}</small></span><input type="checkbox" id="s-${k}" data-set="${k}" ${st[k] ? 'checked' : ''}></label>`;
@@ -164,15 +169,15 @@
       <label class="set"><span>Hora de comer<small>Reserva 45 minutos</small></span><input type="time" id="s-meal" data-set="meal" value="${esc(st.meal)}"></label>
       <h2>Onde você está</h2><p class="soft">${gps ? 'Usando o GPS do celular.' : lastPos ? `Contando a partir de ${esc(lastPos.short)}.` : 'Contando a partir da entrada.'}</p>
       <div class="act"><button data-do="gps">${gps ? 'Atualizar GPS' : 'Usar GPS'}</button></div>
-      <h2>O que visitar</h2>${E.ITEMS.map(i => `<div class="item"><b>${esc(i.name)}</b> <small>${i.min ? `altura mínima ${(i.min / 100).toFixed(2).replace('.', ',')} m` : ''}${tooShort(i) ? ', fora do roteiro' : ''}</small><div class="seg">${[[2, 'Imperdível'], [1, 'Quero ir'], [0, 'Pular']].map(([v, n]) => `<button data-pri="${i.id}:${v}" aria-pressed="${priOf(i) === v}">${n}</button>`).join('')}</div></div>`).join('')}
-      <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 e de dicas de guias do parque; é uma estimativa e se corrige com a fila real. As alturas podem mudar: confirme na placa da atração. App pessoal, sem ligação com a Universal.</p></div>`;
+      <h2>O que visitar</h2>${E.ITEMS.map(i => `<div class="item"><div class="head">${thumb(i)}<span><b>${esc(i.name)}</b><small>${i.min ? `altura mínima ${(i.min / 100).toFixed(2).replace('.', ',')} m` : ''}${tooShort(i) ? ', fora do roteiro' : ''}</small></span></div><div class="seg">${[[2, 'Imperdível'], [1, 'Quero ir'], [0, 'Pular']].map(([v, n]) => `<button data-pri="${i.id}:${v}" aria-pressed="${priOf(i) === v}">${n}</button>`).join('')}</div></div>`).join('')}
+      <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 e de dicas de guias do parque; é uma estimativa e se corrige com a fila real. As alturas podem mudar: confirme na placa da atração. Imagens: ilustrações feitas com IA, que não retratam o parque real. App pessoal, sem ligação com a Universal.</p></div>`;
     },
   };
   function rideRow(r) {
     const w = waitNow(r), b = best(r), d = doneToday().includes(r.id), v = w ? w.w : Math.round(r.avg * result.ctx.crowd);
     const l = result.ctx.live?.[r.id], sr = result.lv && l?.single != null && !w.off ? `, individual ${l.single} min` : '';
     const tip = w?.off ? '' : b && b.w <= v * .7 && v >= 20 ? `, melhor às ${hm(b.t)} (${b.w} min)` : '';
-    return `<button class="row ${d ? 'done' : ''}" data-ride="${r.id}"><span><b>${esc(r.name)}</b><small>${E.LANDS[r.land].name}${trend(r)}${sr}${tip}${w?.est ? ', estimativa' : ''}</small></span><span class="num ${w?.off ? 'soft' : cls(v)}">${w?.off ? `<small>${w.off}</small>` : `${v} <small>min</small>`}</span></button>`;
+    return `<button class="row ${d ? 'done' : ''}" data-ride="${r.id}">${thumb(r)}<span><b>${esc(r.name)}</b><small>${E.LANDS[r.land].name}${trend(r)}${sr}${tip}${w?.est ? ', estimativa' : ''}</small></span><span class="num ${w?.off ? 'soft' : cls(v)}">${w?.off ? `<small>${w.off}</small>` : `${v} <small>min</small>`}</span></button>`;
   }
   function detail(id) {
     const r = E.byId[id], d = doneToday().includes(id); pick = id; let body = '';
@@ -182,11 +187,11 @@
       const f = E.forecast(r, result.ctx, result.lv ? result.ctx.now : 0), mx = Math.max(...f.map(x => x.w), 1), b = best(r);
       body = `<p>${E.LANDS[r.land].name}. ${r.min ? `Altura mínima ${(r.min / 100).toFixed(2).replace('.', ',')} m.` : 'Sem altura mínima.'}${r.sr ? ' Costuma ter fila individual.' : ''}</p>${b ? `<p><b>Melhor hora: perto das ${hm(b.t)}, uns ${b.w} min.</b></p><p class="soft">Previsão por hora</p>` : ''}${f.map(x => `<div class="bar"><span>${hm(x.t)}</span><span class="${cls(x.w)}"><i style="width:${Math.max(2, x.w / mx * 100)}%"></i></span><span>${x.w} min</span></div>`).join('')}`;
     }
-    $('#dlg').innerHTML = `<h2>${esc(r.name)}</h2>${body}<div class="act" style="margin-top:18px">${d ? `<button class="pri" data-undo="${id}">Quero repetir</button>` : `${result.lv ? `<button class="pri" data-done="${id}">Já fui</button>` : ''}${r.meal ? '' : `<button data-force="${id}">${result.lv ? 'Ir agora' : 'Começar por aqui'}</button>`}`}<button data-do="close">Fechar</button></div>`;
+    $('#dlg').innerHTML = `<img class="cover" src="${art(r)}" alt=""><h2>${esc(r.name)}</h2>${body}<div class="act" style="margin-top:18px">${d ? `<button class="pri" data-undo="${id}">Quero repetir</button>` : `${result.lv ? `<button class="pri" data-done="${id}">Já fui</button>` : ''}${r.meal ? '' : `<button data-force="${id}">${result.lv ? 'Ir agora' : 'Começar por aqui'}</button>`}`}<button data-do="close">Fechar</button></div>`;
     if (!$('#dlg').open) $('#dlg').showModal();
   }
   function render() {
-    renderTop(); if (!result) return; $('#view').innerHTML = views[st.tab]();
+    document.body.dataset.tab = st.tab; renderTop(); if (!result) return; $('#view').innerHTML = views[st.tab]();
     document.querySelectorAll('#tabs button').forEach(b => b.dataset.tab === st.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   }
   let tt, undo; function toast(m, u) { undo = u; $('#toast').innerHTML = `<span>${esc(m)}</span>${u ? '<button data-do="undo">Desfazer</button>' : ''}`; $('#toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('#toast').classList.remove('on'), 6000); }
