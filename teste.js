@@ -50,3 +50,8 @@ for (const k in E.PARKS) {
 // show que a fonte não lista no dia não pode usar o horário de referência
 E.use('sea'); assert.deepEqual(E.times(E.SHOWS[0], { showTimes: {} }), []); assert.equal(E.times(E.SHOWS[0], {}).length, 3);
 console.log('Cinco parques: OK');
+// modo chuva, lockers e banheiros
+for (const k in E.PARKS) { E.use(k); assert(E.PARK.wc.length >= 5 && E.PARK.wc.every(w => E.meters(w, E.PARK.entrance) < 1300), 'banheiros em ' + k); }
+E.use('ioa'); assert.equal(E.RIDES.find(r => r.short === 'Hulk').bag, 2); assert(E.RIDES.find(r => r.short === 'Homem-Aranha').indoor && !E.RIDES.find(r => r.short === 'Hulk').indoor);
+E.use('usf'); const fol = E.run(E.RIDES.slice(0, 2), { ...base, day: { open: 540, close: 1260 }, liveCrowd: 1, pos: { land: 'minion', at: E.PARK.entrance } }).stops; assert.equal(fol[1].arrive, fol[0].end + 5 + fol[1].walk, 'folga entre atrações');
+console.log('Chuva, lockers, banheiros e folga: OK');

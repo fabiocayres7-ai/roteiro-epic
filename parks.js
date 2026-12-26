@@ -234,5 +234,25 @@
     },
   };
   for (const k in PARKS) for (const i of [...PARKS[k].rides, ...PARKS[k].shows]) { const x = INFO[k][i.short]; if (x) [i.kind, i.thrill, i.about, i.wet] = x; }
+  // Atrações cobertas do começo ao fim, para o modo chuva.
+  const INDOOR = {
+    epic: ['Ministry', 'Mario Kart', 'Monsters', 'Bowser Jr.', 'Untrainable Dragon', 'Cirque Arcanus'],
+    usf: ['Gringotts', 'A Múmia', 'Transformers', 'MIB', 'Minions', 'Villain-Con', 'Simpsons', 'E.T.', 'Jimmy Fallon', 'Bourne', 'Horror Make-Up'],
+    ioa: ['Hogwarts', 'Homem-Aranha', 'Gato'],
+    sea: ['Odyssey'],
+    bgt: [],
+  };
+  // Bolsas: 1 = locker grátis obrigatório, 2 = também esvaziar os bolsos (detector de metal), 3 = nada solto, locker pago.
+  // Fontes: Universal, Orlando Informer e TouringPlans (2026); perguntas frequentes do Busch Gardens (2026).
+  const BAG = {
+    epic: { Stardust: 2, Monsters: 1, Hiccup: 1 },
+    usf: { Gringotts: 1, 'A Múmia': 1, MIB: 1 },
+    ioa: { Hulk: 2, VelociCoaster: 2, Hogwarts: 1, Hagrid: 1 },
+    sea: {},
+    bgt: { 'Iron Gwazi': 3, Montu: 3, "Cobra's Curse": 3, 'Cheetah Hunt': 3, "Falcon's Fury": 3, Phoenix: 3, Rapids: 3, SheiKra: 3, Tigris: 3 },
+  };
+  // Banheiros: © colaboradores do OpenStreetMap (ODbL), dezembro de 2026.
+  const WC = {"epic": [[28.44243, -81.4475], [28.44277, -81.44815], [28.44094, -81.44493], [28.4396, -81.44841], [28.43996, -81.4456], [28.44044, -81.44977], [28.43914, -81.44851], [28.44206, -81.44713], [28.43827, -81.44544]], "usf": [[28.47712, -81.46954], [28.4782, -81.46937], [28.47955, -81.47008], [28.48031, -81.4675], [28.47858, -81.46795], [28.47781, -81.46708], [28.47562, -81.46714], [28.47552, -81.46643], [28.47951, -81.4701], [28.47558, -81.46928], [28.47637, -81.46798], [28.47991, -81.46879]], "ioa": [[28.4734, -81.4718], [28.47036, -81.47033], [28.47109, -81.46926], [28.47223, -81.46946], [28.47339, -81.46951], [28.47255, -81.47047], [28.47335, -81.47175], [28.47246, -81.46827], [28.46962, -81.47084], [28.4704, -81.47351], [28.47142, -81.47356], [28.47261, -81.47293]], "sea": [[28.41157, -81.46251], [28.40969, -81.46005], [28.4123, -81.46006], [28.40781, -81.46213], [28.40935, -81.46401], [28.40962, -81.46415], [28.41316, -81.46138], [28.40833, -81.45944], [28.40843, -81.46248], [28.40867, -81.46354], [28.41115, -81.46218], [28.40773, -81.45956], [28.41096, -81.46068], [28.41033, -81.46064], [28.40679, -81.46242], [28.40932, -81.46468], [28.41245, -81.46111], [28.41137, -81.4605], [28.40709, -81.46201], [28.41137, -81.46385]], "bgt": [[28.0339, -82.42106], [28.03302, -82.42206], [28.03445, -82.41996], [28.03381, -82.42219], [28.03391, -82.42138], [28.03904, -82.42339], [28.03669, -82.42567], [28.03478, -82.42568], [28.03605, -82.42172], [28.03324, -82.42137], [28.03449, -82.4184], [28.03731, -82.42311], [28.03731, -82.42284], [28.03332, -82.4242]]};
+  for (const k in PARKS) { PARKS[k].wc = WC[k]; for (const i of [...PARKS[k].rides, ...PARKS[k].shows]) { i.indoor = INDOOR[k].includes(i.short); i.bag = BAG[k][i.short] || 0; } }
   if (typeof module !== 'undefined') module.exports = PARKS; else root.PARKS = PARKS;
 })(this);

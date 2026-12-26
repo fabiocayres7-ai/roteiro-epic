@@ -10,6 +10,7 @@
     Object.assign(api, { PARK, LANDS, RIDES, SHOWS, ITEMS, byId });
   }
   const times = (it, ctx) => ctx.showTimes ? ctx.showTimes[it.id] || [] : it.times || [];
+  const SLACK = 5; // folga depois de cada atração: sair pela loja, guardar mochila, reunir o grupo
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   function meters(a, b) {
@@ -76,9 +77,9 @@
       // imperdíveis mais cedo em caso de empate; nada de deixar para a última meia hora
       cost += w * 1.2 + q + (it.p === 2 ? (a - ctx.start) * .03 : 0) + Math.max(0, a - ctx.day.close + 30);
       stops.push({ it, walk: w, arrive: a, wait: q, begin: a + q, end: a + q + it.dur });
-      t = a + q + it.dur; pos = it;
+      t = a + q + it.dur + SLACK; pos = it;
     }
-    return { cost, stops, missed, end: t };
+    return { cost, stops, missed, end: stops.length ? stops[stops.length - 1].end : t };
   }
   function optimize(items, ctx, first, tries = 5) {
     let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
