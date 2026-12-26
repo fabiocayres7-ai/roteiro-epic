@@ -65,14 +65,14 @@
         if (t + it.dur > ctx.day.close) { missed.push(it); cost += 1000; continue; }
         cost += (early + late) * 3; stops.push({ it, walk: 0, arrive: t, wait: 0, begin: t, end: t + it.dur }); t += it.dur; continue;
       }
-      const w = walk(pos, it); let a = t + w, q;
+      const wk = ctx.memo && ((ctx.memo[pos.id || '@'] ??= {}).w ??= {}), w = wk ? wk[it.id] ??= walk(pos, it) : walk(pos, it); let a = t + w, q;
       if (it.show) {
         const s = times(it, ctx).find(x => x >= a + 10);
         if (s == null || s > ctx.day.close) { missed.push(it); cost += it.p === 2 ? 1000 : 300; continue; }
         q = s - a;
       } else {
         if (a > ctx.day.close) { missed.push(it); cost += it.p === 2 ? 1000 : 300; continue; }
-        q = wait(it, a, ctx);
+        const m = ctx.memo && (ctx.memo[it.id] ??= {}); q = m ? m[a] ??= wait(it, a, ctx) : wait(it, a, ctx);
       }
       // imperdíveis mais cedo em caso de empate; nada de deixar para a última meia hora
       cost += w * 1.2 + q + (it.p === 2 ? (a - ctx.start) * .03 : 0) + Math.max(0, a - ctx.day.close + 30);
@@ -111,7 +111,7 @@
     return best;
   }
   function plan(items, ctx, opt = {}) {
-    ctx.liveCrowd = liveCrowd(ctx);
+    ctx.liveCrowd = liveCrowd(ctx); ctx.memo = {}; // mesma atração no mesmo minuto: calcula a fila uma vez só
     if (opt.force && items.some(i => i.id === opt.force)) return { ...optimize(items, ctx, opt.force), alts: [] };
     let best = optimize(items, ctx);
     const alts = [];

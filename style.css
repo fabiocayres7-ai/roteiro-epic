@@ -111,3 +111,6 @@ ol.plan .row{border:1px solid var(--line);border-left:4px solid var(--accent);pa
 dialog.full{height:100dvh;max-height:none;border-radius:0;margin:0 auto;padding-top:calc(12px + env(safe-area-inset-top))}.shead{display:flex;gap:8px;position:sticky;top:0;z-index:1}.shead .busca{flex:1}.shead input{flex:1;border:0;background:none;outline:0;min-height:46px;font-size:17px;color:var(--ink)}.shead button{width:48px;padding:0;display:grid;place-items:center}dialog.full .chips{margin-top:10px}[hidden]{display:none!important}
 .leg{display:flex;align-items:center;gap:12px;margin:8px 0}.leg .pin{width:64px;flex:none}
 header button{flex:none}
+/* Lightning Lane, parques da Disney */
+small.ll{color:var(--link);font-weight:600}.llbox{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:14px 0}.llbox p{margin:6px 0 0}
+.dot{width:30px;height:30px;min-height:0;padding:0;border:0;background:none;display:grid;place-items:center}.dot::before{content:"";width:11px;height:11px;border-radius:50%;background:var(--soft);border:2px solid #fff;box-shadow:0 1px 3px #0006}
