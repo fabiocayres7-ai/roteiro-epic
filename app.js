@@ -29,6 +29,7 @@
     st.park = id; E.use(id); ps = demo ? { done: {}, snooze: {}, crowd: {}, hist: {} } : st.parks[id] = Object.assign({ done: {}, snooze: {}, crowd: {}, hist: {} }, st.parks[id]);
     ENTRANCE = { land: E.PARK.first, at: E.PARK.entrance }; days = ps.days || {}; shows = ps.shows || {}; live = null; liveStamp = 0; gps = null; result = null; err = '';
     if (ps.lastLive) ({ live, stamp: liveStamp } = ps.lastLive);
+    focus = null; layer = '';
   }
   function readSchedule(s) {
     const out = {};
@@ -113,7 +114,7 @@
   const ART = { 'Mine-Cart': 'mina', 'Werewolf': 'lobo' }, LAND_ART = { celestial: 'celestial', nintendo: 'pistas', dark: 'castelo', berk: 'berk', potter: 'magia' };
   const photos = i => (root.FOTOS || {})[i.id] || [];
   const art = i => photos(i)[0] ? `img/f/${photos(i)[0].f}.jpg` : `img/${st.park === 'epic' ? ART[i.short] || LAND_ART[i.land] || 'celestial' : E.PARK.art}.jpg`;
-  const thumb = i => `<img class="th" src="${art(i).replace('img/f/', 'img/f/s/')}" alt="" width="64" height="64" loading="lazy">`;
+  const thumb = i => `<img class="th" src="${art(i).replace('img/f/', 'img/f/s/')}" alt="" width="84" height="68" loading="lazy">`;
   const credit = p => `${p.area ? 'Foto do lugar, não da atração' : 'Foto'}: ${esc(p.by)}, <a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.lic)}</a>`;
 
   // ---- telas
@@ -138,8 +139,8 @@
   function renderTop() {
     if (document.activeElement?.id === 'park') return; // não fecha a lista enquanto a pessoa escolhe
     const age = liveStamp ? Math.floor((Date.now() - liveStamp) / 60000) : null, ago = age < 90 ? `${age} min` : `${Math.round(age / 60)} h`, t = now();
-    const txt = loading ? `Atualizando…${age > 1 ? ` Na tela, dados de ${ago} atrás.` : ''}` : demo ? 'Demonstração com filas inventadas' : err ? `${err}${age != null ? ` Dados de ${ago} atrás.` : ''}` : isLive() ? `Ao vivo, atualizado ${age ? `há ${age} min` : 'agora'}` : openNow() ? `Parque aberto. Você está vendo ${dayName(visitDate())}` : `Em Orlando são ${hm(t.min)}, parque fechado`;
-    $('#top').innerHTML = `<div class="wrap"><div><h1><select id="park" aria-label="Parque">${Object.entries(E.PARKS).map(([k, p]) => `<option value="${k}" ${k === st.park ? 'selected' : ''}>${p.name}</option>`).join('')}</select></h1><small>${esc(txt)}</small></div><button data-do="${demo ? 'exit' : 'refresh'}">${demo ? 'Sair' : 'Atualizar'}</button></div>`;
+    const txt = loading ? `Atualizando…${age > 1 ? ` Na tela, dados de ${ago} atrás.` : ''}` : demo ? 'Demonstração com filas inventadas' : err ? `${err}${age ? ` Dados de ${ago} atrás.` : ''}` : isLive() ? `Ao vivo, atualizado ${age ? `há ${age} min` : 'agora'}` : openNow() ? `Parque aberto. Você está vendo ${dayName(visitDate())}` : `Em Orlando são ${hm(t.min)}, parque fechado`;
+    $('#top').innerHTML = `<div class="wrap"><div><h1><select id="park" aria-label="Parque">${Object.entries(E.PARKS).map(([k, p]) => `<option value="${k}" ${k === st.park ? 'selected' : ''}>${p.name}</option>`).join('')}</select></h1><small>${esc(txt)}</small></div><button data-do="${demo ? 'exit' : 'refresh'}">${demo ? 'Sair' : 'Atualizar'}</button></div>`; document.documentElement.style.setProperty('--top', $('#top').offsetHeight + 'px');
   }
   const stopNum = s => s.it.meal ? `${s.it.dur} <small>min</small>` : s.it.show ? `${hm(s.begin)}` : `${s.wait} <small>min</small>`;
   // Mapa: posições reais (norte em cima), afastadas o bastante para caber número e nome.
@@ -160,18 +161,112 @@
     }
     return layouts[st.park] = { n, W, H };
   }
+  const ICON = {
+    busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', comida: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 1-4 4-4 7 0 2 1 3 4 3"/>', wc: '<circle cx="7" cy="4.5" r="1.8"/><circle cx="17" cy="4.5" r="1.8"/><path d="M7 9v11M4.5 9h5M12 3v18M17 9l-3 7h6zM17 16v4"/>', loja: '<path d="M5 8h14l1 12H4zM9 8a3 3 0 0 1 6 0"/>',
+    chuva: '<path d="M7 15a4 4 0 0 1 0-8 5 5 0 0 1 9.6 1A3.5 3.5 0 0 1 17 15M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>', gps: '<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>', esquema: '<circle cx="6" cy="7" r="3"/><circle cx="17" cy="6" r="3"/><circle cx="12" cy="17" r="3"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  };
+  const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+  // ---- mapa real: Leaflet + OpenStreetMap. O elemento é um só e volta para a tela a cada desenho, para não perder zoom e posição.
+  const TIPO = { c: ['comida', 'Comida'], l: ['loja', 'Loja'], b: ['wc', 'Banheiro'] };
+  let L_, mapEl, pins, fitted, focus = null, layer = '';
+  const nearRide = at => E.RIDES.reduce((a, r) => E.meters(at, r.at) < E.meters(at, a.at) ? r : a);
+  const places = () => [...(root.LUGARES?.[st.park] || []).map(([t, name, a, o]) => ({ t, name, at: [a, o] })), ...E.PARK.wc.map(at => ({ t: 'b', name: 'Banheiro perto de ' + nearRide(at).short, at }))];
+  const mins = at => Math.max(1, Math.round(E.meters((result?.ctx.pos || ENTRANCE).at, at) * 1.4 / 65));
+  const realMap = () => st.mapa !== 'esquema' && !!root.L;
+  function mountMap() {
+    const slot = $('#mapslot'); if (!slot) return;
+    if (!mapEl) {
+      mapEl = document.createElement('div'); mapEl.id = 'mapa'; slot.append(mapEl);
+      L_ = L.map(mapEl, { zoomControl: false, zoomSnap: .25, minZoom: 14, maxZoom: 20, attributionControl: false });
+      L.control.attribution({ prefix: false, position: 'bottomleft' }).addTo(L_);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, detectRetina: true, crossOrigin: true, keepBuffer: 1, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(L_);
+      pins = L.layerGroup().addTo(L_); L_.on('zoomend', drawPins);
+      new ResizeObserver(() => { if (mapEl.isConnected && mapEl.clientHeight) { L_.invalidateSize({ pan: false }); if (!fitted) fitPark(); } }).observe(mapEl);
+    } else slot.append(mapEl);
+    if (fitted !== st.park) fitPark(); else drawPins();
+  }
+  function fitPark() {
+    if (!mapEl.clientHeight) return; fitted = st.park;
+    L_.fitBounds([...E.RIDES, ...E.SHOWS].map(i => i.at), { paddingTopLeft: [40, 126], paddingBottomRight: [64, 176], animate: false }); drawPins();
+  }
+  function drawPins() {
+    if (!result || !mapEl?.isConnected || fitted !== st.park) return; pins.clearLayers();
+    const z = L_.getZoom(), dn = doneToday(), nx = result.stops[0]?.it.id, rain = raining(), pt = at => L_.project(at, z);
+    const mk = (html, at, w, h, o = {}) => L.marker(at, { icon: L.divIcon({ className: 'mk', html, iconSize: [w, h], iconAnchor: [w / 2, o.top ?? h / 2] }), keyboard: false, interactive: false, zIndexOffset: o.z || 0 }).addTo(pins);
+    // afasta os que se cobrem; uma linha liga o número ao lugar certo
+    const n = [...E.RIDES, ...E.SHOWS].map(i => { const p = pt(i.at); return { i, x: p.x, y: p.y, ox: p.x, oy: p.y, w: Math.max(52, i.short.length * 6.3 + 8), h: 54 }; });
+    spread(n, 260);
+    for (const a of n) {
+      const { v, k, say, tr } = pinInfo(a.i, dn), at = L_.unproject([a.x, a.y], z), far = Math.hypot(a.x - a.ox, a.y - a.oy) > 15, off = (rain && !a.i.indoor) || layer;
+      if (far && !layer) { L.polyline([a.i.at, at], { color: 'var(--ink)', weight: 1.5, opacity: off ? .15 : .55, interactive: false }).addTo(pins); L.circleMarker(a.i.at, { radius: 3, color: 'var(--ink)', weight: 0, fillOpacity: off ? .2 : .8, interactive: false }).addTo(pins); }
+      mk(`<button class="pin ${k} ${a.i.id === nx ? 'nx' : ''} ${off ? 'off' : ''}" data-ride="${a.i.id}" aria-label="${esc(a.i.name)}: ${say}"><b>${v}${tr ? `<i>${tr}</i>` : ''}</b><span>${esc(a.i.short)}</span></button>`, at, a.w, 54, { top: 18, z: a.i.id === nx ? 500 : 0 });
+    }
+    if (layer) {
+      // de longe, só os 10 mais perto de você; aproximando, todos
+      const q = places().filter(p => p.t === layer).sort((a, b) => mins(a.at) - mins(b.at)).slice(0, z < 17.5 ? 10 : 99).map(p => { const c = pt(p.at); return { p, x: c.x, y: c.y, ox: c.x, oy: c.y, w: 36, h: 36 }; }); spread(q, 120);
+      q.forEach(a => mk(`<button class="poi" data-place="${esc(JSON.stringify(a.p))}" aria-label="${esc(a.p.name)}">${ic(TIPO[layer][0])}</button>${z >= 18 && layer !== 'b' ? `<span class="pn">${esc(a.p.name)}</span>` : ''}`, L_.unproject([a.x, a.y], z), 44, 44, { z: 600 }));
+    }
+    if (focus) mk(`<div class="poi on">${ic(TIPO[focus.t][0])}</div>`, focus.at, 48, 48, { z: 900 });
+    if (gps) mk('<div class="me"></div>', gps, 22, 22, { z: 1000 });
+  }
+  function spread(n, turns) {
+    for (let t = 0; t < turns; t++) {
+      let hit = 0;
+      for (const a of n) { a.x += (a.ox - a.x) * .02; a.y += (a.oy - a.y) * .02; }
+      for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) {
+        const a = n[i], b = n[j], dx = b.x - a.x || .1, dy = b.y - a.y || .1, px = (a.w + b.w) / 2 - Math.abs(dx), py = (a.h + b.h) / 2 - Math.abs(dy);
+        if (px <= 0 || py <= 0) continue; hit = 1;
+        if (px < py) { const m = px / 2 * Math.sign(dx); a.x -= m; b.x += m; } else { const m = py / 2 * Math.sign(dy); a.y -= m; b.y += m; }
+      }
+      if (!hit && t > 60) break;
+    }
+  }
+  function goPlace(p) { focus = p; st.tab = 'mapa'; if (!realMap()) st.mapa = 'real'; render(); L_.setView(p.at, Math.max(18, L_.getZoom()), { animate: false }); }
+
+  // ---- busca
+  const flat = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, '');
+  const WORDS = { c: 'comida comer restaurante lanche bebida cafe', l: 'loja compras presente', b: 'banheiro wc toalete agua bebedouro' };
+  let cat = 'r', term = '';
+  function found() {
+    const q = flat(term).trim().split(/\s+/).filter(Boolean), here = [...E.RIDES, ...E.SHOWS].map(i => ({ i, name: i.name, at: i.at, k: flat([i.name, i.short, i.kind, E.LANDS[i.land].name, i.show ? 'show' : 'atracao brinquedo', i.indoor ? 'coberta chuva' : '', i.wet ? 'molha agua' : ''].join(' ')) })), pl = places().map(p => ({ p, name: p.name, at: p.at, k: flat(p.name) + ' ' + WORDS[p.t] }));
+    const near = l => l.map(x => ({ ...x, m: mins(x.at) })).sort((a, b) => a.m - b.m);
+    if (!q.length) return near(cat === 'r' ? here : pl.filter(x => x.p.t === cat)).slice(0, 40);
+    const ok = x => q.every(w => x.k.split(' ').some(y => y.startsWith(w)) || (w.length > 3 && x.k.includes(w)));
+    const other = Object.entries(E.PARKS).filter(([k]) => k !== st.park).flatMap(([k, P]) => [...P.rides, ...P.shows].map(i => ({ i, park: k, name: i.name, k: flat([i.name, i.short, i.kind].join(' ')) }))).filter(ok);
+    return [...near(here.filter(ok)), ...near(pl.filter(ok)), ...other].slice(0, 40);
+  }
+  function drawFound() {
+    const l = found(); $('#cats').hidden = !!term.trim();
+    document.querySelectorAll('#cats button').forEach(b => b.setAttribute('aria-pressed', b.dataset.cat === cat));
+    $('#res').innerHTML = l.map(x => {
+      if (x.p) return `<button class="row" data-place="${esc(JSON.stringify(x.p))}"><span class="pic">${ic(TIPO[x.p.t][0])}</span><span><b>${esc(x.name)}</b><small>${TIPO[x.p.t][1]}${x.p.t === 'b' ? '' : ', perto de ' + esc(nearRide(x.p.at).short)}</small></span><span class="num">${x.m} <small>min a pé</small></span></button>`;
+      const f = x.park ? null : pinInfo(x.i, doneToday());
+      return `<button class="row" ${x.park ? `data-park="${x.park}"` : ''} data-find="${x.i.id}">${thumb(x.i)}<span><b>${esc(x.name)}</b><small>${x.park ? E.PARKS[x.park].name : `${E.LANDS[x.i.land].name}, ${x.m} min a pé`}</small></span>${f ? `<span class="num ${f.k}">${f.v}</span>` : ''}</button>`;
+    }).join('') || '<p class="note">Nada com esse nome. Tente em inglês, como na placa, ou uma palavra: comida, banheiro, montanha-russa.</p>';
+  }
+  function openSearch(c) {
+    cat = c || 'r'; term = '';
+    $('#dlg').className = 'full'; $('#dlg').innerHTML = `<div class="shead"><label class="busca">${ic('busca')}<input id="q" type="search" placeholder="Atração, comida, banheiro" autocomplete="off" enterkeyhint="search" aria-label="Buscar"></label><button data-do="close" aria-label="Fechar busca">${ic('x')}</button></div><div class="chips" id="cats">${[['r', 'Atrações'], ['c', 'Comida'], ['b', 'Banheiros'], ['l', 'Lojas']].map(([v, n]) => `<button data-cat="${v}">${n}</button>`).join('')}</div><div id="res"></div>`;
+    drawFound(); $('#dlg').showModal(); $('#q').focus();
+  }
   const HUES = [265, 200, 25, 150, 330, 95, 50, 230];
-  function map() {
-    const { n, W, H } = layout(), nx = result.stops[0]?.it.id, dn = doneToday(), c = result.ctx, lk = Object.keys(E.LANDS), hora = st.mapMode === 'hora', rain = raining();
-    const hue = l => HUES[lk.indexOf(l) % HUES.length];
-    const zones = lk.map(l => { const p = n.filter(a => a.i.land === l); return p.length ? `<path d="M${p.map(a => `${a.x.toFixed(0)} ${(a.y + 5).toFixed(0)}`).join('L')}" style="--h:${hue(l)}" class="zone"/>` : ''; }).join('');
-    const pin = ({ i, x, y }) => {
+  // o que o marcador mostra: valor, cor, texto falado e seta
+  function pinInfo(i, dn) {
+    const c = result.ctx, hora = st.mapMode === 'hora';
       const d = dn.includes(i.id), w = i.show ? null : waitNow(i), b = hora && !i.show && !w?.off ? best(i) : null; let v, k, say, tr = '';
       if (d) { v = '✓'; k = 'soft'; say = 'já fui'; }
       else if (i.show) { const t = E.times(i, c).find(t => !result.lv || t >= c.now); v = t == null ? '–' : hm(t); k = t == null ? 'soft' : 'show'; say = t == null ? 'sem horário' : `sessão às ${v}`; }
       else if (w?.off) { v = '–'; k = 'soft'; say = w.off; }
       else if (b) { v = b.now ? 'Já' : hm(b.t); k = cls(b.w); say = b.now ? `melhor agora, ${b.w} min` : `melhor às ${v}, ${b.w} min`; }
       else { const g = w ? delta(i) : 0; tr = g >= 10 ? '▲' : g <= -10 ? '▼' : ''; v = w ? w.w : Math.round(i.avg * c.crowd); k = cls(v); say = `${v} min${tr ? tr === '▲' ? ', subindo' : ', caindo' : ''}`; if (w?.est) { v = '~' + v; say += ', estimativa'; } }
+      return { v, k, say, tr };
+  }
+  function map() {
+    const { n, W, H } = layout(), nx = result.stops[0]?.it.id, dn = doneToday(), lk = Object.keys(E.LANDS), rain = raining();
+    const hue = l => HUES[lk.indexOf(l) % HUES.length];
+    const zones = lk.map(l => { const p = n.filter(a => a.i.land === l); return p.length ? `<path d="M${p.map(a => `${a.x.toFixed(0)} ${(a.y + 5).toFixed(0)}`).join('L')}" style="--h:${hue(l)}" class="zone"/>` : ''; }).join('');
+    const pin = ({ i, x, y }) => {
+      const { v, k, say, tr } = pinInfo(i, dn);
       const wide = String(v).length > 3, col = k === 'soft' ? 'var(--soft)' : k === 'show' ? 'var(--link)' : `var(--${k})`;
       return `<g data-ride="${i.id}" ${rain && !i.indoor ? 'opacity=".32"' : ''} tabindex="0" role="button" aria-label="${esc(i.name)}: ${say}">${i.id === nx ? `<rect x="${x - (wide ? 29 : 23)}" y="${y - 23}" width="${wide ? 58 : 46}" height="46" rx="23" fill="none" stroke="var(--accent)" stroke-width="4"/>` : ''}<rect x="${x - (wide ? 24 : 18)}" y="${y - 18}" width="${wide ? 48 : 36}" height="36" rx="18" fill="${col}"/><text x="${x}" y="${y + 5.5}" font-size="16" font-weight="700" style="fill:var(--bg)">${v}</text>${tr ? `<text x="${x + 24}" y="${y - 8}" font-size="13" class="nm" style="fill:var(--${tr === '▲' ? 'hi' : 'lo'})">${tr}</text>` : ''}<text x="${x}" y="${y + 31}" font-size="11.5" font-weight="600" class="nm">${esc(i.short)}</text></g>`;
     };
@@ -182,7 +277,13 @@
       const { stops, lv, d, ctx, shut } = result, s = stops[0];
       const next = s ? `<button class="next" data-tab="${lv ? 'agora' : 'roteiro'}">${thumb(s.it)}<span><small>${lv ? 'Vá agora para' : `${esc(dayName(d))}, comece por`}</small><b>${esc(s.it.name)}</b><small>${s.it.meal ? `${s.it.dur} min de pausa` : s.it.show ? `Sessão às ${hm(s.begin)}` : `${s.wait} min de fila, ${s.walk} min a pé`}</small></span></button>` : '';
       const rain = raining(), quick = `<div class="act quick">${lv ? `<button data-do="rain" aria-pressed="${rain}">${rain ? 'Desligar modo chuva' : 'Modo chuva'}</button>` : ''}<button data-do="wc">Banheiro perto</button></div>${rain ? `<p class="note">Só atrações cobertas até as ${hm(ctx.now + (st.rain - Date.now()) / 60000)}. ${E.ITEMS.some(i => i.indoor) ? 'As ao ar livre estão apagadas no mapa.' : 'Neste parque não há atração coberta confirmada: espere numa loja ou restaurante.'}</p>` : ''}`;
-      return `<div class="wrap">${next}${quick}<div class="seg" style="margin-top:14px">${[['fila', lv ? 'Fila agora' : 'Fila esperada'], ['hora', 'Melhor hora']].map(([v, n]) => `<button data-map="${v}" aria-pressed="${st.mapMode === v}">${n}</button>`).join('')}</div>
+      if (realMap()) {
+        const chip = (at, on, i, n) => `<button ${at} aria-pressed="${on}">${i ? ic(i) : ''}${n}</button>`, h = st.mapMode === 'hora';
+        return `<div class="mapa"><div id="mapslot"></div><div class="mtop"><button class="busca" data-do="search">${ic('busca')}<span>Atração, comida, banheiro</span></button><div class="chips">${chip('data-map="fila"', !h, '', lv ? 'Fila agora' : 'Fila esperada')}${chip('data-map="hora"', h, '', 'Melhor hora')}${chip('data-layer="c"', layer === 'c', 'comida', 'Comida')}${chip('data-layer="b"', layer === 'b', 'wc', 'Banheiros')}${lv ? chip('data-do="rain"', rain, 'chuva', 'Chuva') : ''}</div></div>
+        <div class="mside"><button data-do="gps" aria-label="Onde estou">${ic('gps')}</button><button data-do="esquema" aria-label="Ver como esquema">${ic('esquema')}</button><button data-do="legenda" aria-label="Legenda">${ic('info')}</button></div>
+        <div class="mbot">${focus ? `<div class="next place"><span class="pic">${ic(TIPO[focus.t][0])}</span><span><b>${esc(focus.name)}</b><small>${mins(focus.at)} min a pé, contando ${gps ? 'do GPS' : result.ctx.pos === ENTRANCE ? 'da entrada' : 'da última atração'}</small><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${focus.at.join(',')}">Abrir caminho</a></span><button data-do="unfocus" aria-label="Fechar">${ic('x')}</button></div>` : next}</div></div>`;
+      }
+      return `<div class="wrap">${next}${quick}<p style="margin:12px 0 0"><button data-do="esquema">Voltar ao mapa real</button></p><div class="seg" style="margin-top:14px">${[['fila', lv ? 'Fila agora' : 'Fila esperada'], ['hora', 'Melhor hora']].map(([v, n]) => `<button data-map="${v}" aria-pressed="${st.mapMode === v}">${n}</button>`).join('')}</div>
       ${map()}<p class="soft">${st.mapMode === 'hora' ? 'Hora prevista de menor fila até o parque fechar; “Já” quer dizer que agora é o melhor momento. A cor mostra o tamanho dela.' : lv ? 'Minutos de espera ao vivo; com ~ é estimativa, porque o parque não informou. ▲ subindo, ▼ caindo.' : 'Parque fechado: média esperada para o dia.'} Roxo é a próxima sessão de show. O anel marca sua próxima parada. Toque para ver foto e descrição.</p>
       ${shut.length ? `<p class="note">Fechadas, fora do roteiro: ${shut.map(i => esc(i.short)).join(', ')}. ${lv ? 'Se abrirem, voltam sozinhas.' : ''}</p>` : ''}</div>`;
     },
@@ -234,11 +335,11 @@
       <label class="set"><span>Hora de comer<small>Reserva 45 minutos</small></span><input type="time" id="s-meal" data-set="meal" value="${esc(st.meal)}"></label>
       <h2>Onde você está</h2><p class="soft">${gps ? 'Usando o GPS do celular.' : lastPos ? `Contando a partir de ${esc(lastPos.short)}.` : 'Contando a partir da entrada.'}</p>
       <div class="act"><button data-do="gps">${gps ? 'Atualizar GPS' : 'Usar GPS'}</button></div>
-      <h2>Tela</h2><label class="set"><span>Aparência<small>Sol forte: fundo branco e cores mais escuras</small></span><select id="s-theme" data-set="theme">${[['', 'Igual ao celular'], ['sol', 'Sol forte'], ['escuro', 'Escura']].map(([v, n]) => `<option value="${v}" ${(st.theme || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <h2>Tela</h2><label class="set"><span>Aparência<small>Sol forte: fundo branco e cores mais escuras</small></span><select id="s-theme" data-set="theme">${[['', 'Clara'], ['sol', 'Sol forte'], ['escuro', 'Escura'], ['auto', 'Igual ao celular']].map(([v, n]) => `<option value="${v}" ${(st.theme || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <h2>Passar para outro celular</h2><p class="soft">Copia suas escolhas e o que já fez nos cinco parques. Não inclui sua localização.</p><div class="act"><button data-do="share">Enviar meu plano</button><button data-do="paste">Colar plano recebido</button></div>
       <h2>Se algo travar</h2><div class="act"><button data-do="reset">Recomeçar o dia neste parque</button><button data-do="reload">Baixar o app de novo</button></div>
       <h2>O que visitar</h2>${E.ITEMS.map(i => `<div class="item"><div class="head">${thumb(i)}<span><b>${esc(i.name)}</b><small>${i.min ? `altura mínima ${(i.min / 100).toFixed(2).replace('.', ',')} m` : ''}${tooShort(i) ? ', fora do roteiro' : ''}</small></span></div><div class="seg">${[[2, 'Imperdível'], [1, 'Quero ir'], [0, 'Pular']].map(([v, n]) => `<button data-pri="${i.id}:${v}" aria-pressed="${priOf(i) === v}">${n}</button>`).join('')}</div></div>`).join('')}
-      <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 (<a href="https://queue-times.com">Queue-Times</a>) e é uma estimativa: se corrige com a fila real. Banheiros: © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Lockers: regras de 2026, que podem mudar; confira na entrada da atração. As alturas podem mudar: confirme na placa da atração. Fotos do Wikimedia Commons, com autor e licença ao tocar na atração, recortadas e reduzidas. Onde não há foto livre, a imagem é uma ilustração feita com IA. App pessoal, sem ligação com os parques.</p></div>`;
+      <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 (<a href="https://queue-times.com">Queue-Times</a>) e é uma estimativa: se corrige com a fila real. Mapa, comida, lojas e banheiros: © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Lockers: regras de 2026, que podem mudar; confira na entrada da atração. As alturas podem mudar: confirme na placa da atração. Fotos do Wikimedia Commons, com autor e licença ao tocar na atração, recortadas e reduzidas. Onde não há foto livre, a imagem é uma ilustração feita com IA. App pessoal, sem ligação com os parques.</p></div>`;
     },
   };
   // antes de abrir, algumas atrações já informam fila: mostra o número real, separado da previsão
@@ -263,11 +364,11 @@
       const f = E.forecast(r, result.ctx, result.lv ? result.ctx.now : 0), mx = Math.max(...f.map(x => x.w), 1), b = best(r);
       body = `<p class="soft">${E.LANDS[r.land].name}</p>${nowTxt}${tags}<p class="soft">${r.min ? `Altura mínima ${(r.min / 100).toFixed(2).replace('.', ',')} m.` : 'Sem altura mínima informada.'}${r.max ? ` Máxima ${(r.max / 100).toFixed(2).replace('.', ',')} m.` : ''}${r.sr ? ' Costuma ter fila individual.' : ''}</p>${w?.off ? '' : b ? `<p><b>Melhor hora: ${b.now ? 'agora, não deve cair mais hoje' : `perto das ${hm(b.t)}, uns ${b.w} min`}.</b></p><p class="soft">Previsão por hora</p>` : ''}${f.map(x => `<div class="bar"><span>${hm(x.t)}</span><span class="${cls(x.w)}"><i style="width:${Math.max(2, x.w / mx * 100)}%"></i></span><span>${x.w} min</span></div>`).join('')}`;
     }
-    $('#dlg').innerHTML = `${ph.length > 1 ? `<div class="gal">${ph.map(p => `<img src="img/f/${p.f}.jpg" alt="${esc(r.name)}">`).join('')}</div>` : `<img class="cover" src="${art(r)}" alt="">`}<h2>${esc(r.name)}</h2>${body}<div class="act" style="margin-top:18px">${d ? `<button class="pri" data-undo="${id}">Quero repetir</button>` : `${result.lv ? `<button class="pri" data-done="${id}">Já fui</button>` : ''}${r.meal ? '' : `<button data-force="${id}">${result.lv ? 'Ir agora' : 'Começar por aqui'}</button>`}`}<button data-do="close">Fechar</button></div>${ph.length ? `<p class="cred">${ph.map(credit).join('. ')}.</p>` : r.meal ? '' : '<p class="cred">Ilustração feita com IA.</p>'}`;
+    $('#dlg').className = ''; $('#dlg').innerHTML = `${ph.length > 1 ? `<div class="gal">${ph.map(p => `<img src="img/f/${p.f}.jpg" alt="${esc(r.name)}">`).join('')}</div>` : `<img class="cover" src="${art(r)}" alt="">`}<h2>${esc(r.name)}</h2>${body}<div class="act" style="margin-top:18px">${d ? `<button class="pri" data-undo="${id}">Quero repetir</button>` : `${result.lv ? `<button class="pri" data-done="${id}">Já fui</button>` : ''}${r.meal ? '' : `<button data-force="${id}">${result.lv ? 'Ir agora' : 'Começar por aqui'}</button>`}`}<button data-do="close">Fechar</button></div>${ph.length ? `<p class="cred">${ph.map(credit).join('. ')}.</p>` : r.meal ? '' : '<p class="cred">Ilustração feita com IA.</p>'}`;
     if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0;
   }
   function render() {
-    document.body.dataset.tab = st.tab; renderTop(); if (!result) { $('#view').innerHTML = '<div class="wrap"><p class="note">Buscando as filas do parque…</p></div>'; return; } $('#view').innerHTML = views[st.tab]();
+    document.body.dataset.tab = st.tab; document.body.dataset.full = st.tab === 'mapa' && realMap() ? 1 : 0; renderTop(); if (!result) { $('#view').innerHTML = '<div class="wrap"><p class="note">Buscando as filas do parque…</p></div>'; return; } $('#view').innerHTML = views[st.tab](); if (st.tab === 'mapa' && realMap()) mountMap();
     document.querySelectorAll('#tabs button').forEach(b => b.dataset.tab === st.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   }
   let tt, undo; function toast(m, u) { undo = u; $('#toast').innerHTML = `<span>${esc(m)}</span>${u ? '<button data-do="undo">Desfazer</button>' : ''}`; $('#toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('#toast').classList.remove('on'), 6000); }
@@ -275,11 +376,17 @@
   // ---- ações
   function markDone(id, on) { const d = visitDate(), a = doneToday().filter(x => x !== id); if (on) a.push(id); ps.done[d] = a; if (ps.force === id && on) ps.force = null; }
   const acts = {
-    refresh, close() { }, demo() { location.search = '?demo=1'; }, exit() { location.href = location.pathname; }, undo() { undo?.(); $('#toast').classList.remove('on'); compute(); }, unforce() { ps.force = null; ps.prev = null; compute(); },
+    refresh, close() { }, search() { openSearch(); }, unfocus() { focus = null; render(); },
+    esquema() { st.mapa = realMap() ? 'esquema' : 'real'; save(); render(); scrollTo(0, 0); },
+    legenda() {
+      const { lv, shut } = result;
+      $('#dlg').className = ''; $('#dlg').innerHTML = `<h2>Como ler o mapa</h2><p class="leg"><b class="pin lo"><b>15</b></b> até 20 min</p><p class="leg"><b class="pin mid"><b>35</b></b> de 21 a 45 min</p><p class="leg"><b class="pin hi"><b>70</b></b> mais de 45 min</p><p class="leg"><b class="pin show"><b>14:30</b></b> próxima sessão de show</p><p class="leg"><b class="pin soft"><b>–</b></b> fechada ou parada</p><p>${st.mapMode === 'hora' ? 'O horário é a previsão de menor fila até o parque fechar. “Já” quer dizer que agora é o melhor momento.' : lv ? 'Com ~ é estimativa, porque o parque não informou. ▲ subindo, ▼ caindo.' : 'O parque está fechado: os números são a média esperada para o dia.'} O anel marca sua próxima parada. A linha liga o número ao lugar exato.</p><p>Em Comida e Banheiros aparecem os 10 mais perto; aproxime o mapa para ver todos.</p>${shut.length ? `<p class="note">Fechadas, fora do roteiro: ${shut.map(i => esc(i.short).replace(/\.$/, '')).join(', ')}.</p>` : ''}<div class="act"><button data-do="close">Fechar</button></div>`;
+      $('#dlg').showModal();
+    }, demo() { location.search = '?demo=1'; }, exit() { location.href = location.pathname; }, undo() { undo?.(); $('#toast').classList.remove('on'); compute(); }, unforce() { ps.force = null; ps.prev = null; compute(); },
     rain() { st.rain = raining() ? 0 : Date.now() + 90 * 60000; ps.force = null; ps.prev = null; compute(); },
     wc() {
       const p = result?.ctx.pos || ENTRANCE, l = E.PARK.wc.map(at => ({ at, m: E.meters(p.at, at) })).sort((a, b) => a.m - b.m).slice(0, 4), near = at => E.RIDES.reduce((a, r) => E.meters(at, r.at) < E.meters(at, a.at) ? r : a);
-      $('#dlg').innerHTML = `<h2>Banheiros mais perto</h2><p class="soft">${gps ? 'Pelo GPS do celular.' : `Contando de ${E.byId[ps.pos] ? esc(E.byId[ps.pos].short) : 'a entrada'}. Use o GPS para acertar.`} Costuma haver bebedouro ao lado.</p>${l.map(x => `<a class="row" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${x.at.join(',')}"><span><b>Perto de ${esc(near(x.at).name)}</b><small>Abrir caminho no Google Maps</small></span><span class="num">${Math.max(1, Math.round(x.m * 1.4 / 65))} <small>min</small></span></a>`).join('')}<div class="act" style="margin-top:18px"><button class="pri" data-do="gps">Usar GPS</button><button data-do="close">Fechar</button></div><p class="cred">Dados © colaboradores do OpenStreetMap.</p>`;
+      $('#dlg').className = ''; $('#dlg').innerHTML = `<h2>Banheiros mais perto</h2><p class="soft">${gps ? 'Pelo GPS do celular.' : `Contando de ${E.byId[ps.pos] ? esc(E.byId[ps.pos].short) : 'a entrada'}. Use o GPS para acertar.`} Costuma haver bebedouro ao lado.</p>${l.map(x => `<a class="row" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${x.at.join(',')}"><span><b>Perto de ${esc(near(x.at).name)}</b><small>Abrir caminho no Google Maps</small></span><span class="num">${Math.max(1, Math.round(x.m * 1.4 / 65))} <small>min</small></span></a>`).join('')}<div class="act" style="margin-top:18px"><button class="pri" data-do="gps">Usar GPS</button><button data-do="close">Fechar</button></div><p class="cred">Dados © colaboradores do OpenStreetMap.</p>`;
       $('#dlg').showModal();
     },
     async share() {
@@ -300,7 +407,7 @@
     gps() {
       if (!navigator.geolocation) return toast('Este navegador não tem GPS.');
       toast('Procurando você…');
-      navigator.geolocation.getCurrentPosition(p => { const q = [p.coords.latitude, p.coords.longitude]; if (E.meters(q, ENTRANCE.at) > 1500) { gps = null; toast('Você ainda não está no parque. No dia, toque de novo.'); } else { gps = q; toast('Localização atualizada.'); } compute(); }, () => toast('Não consegui sua localização. Libere o GPS para este site.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+      navigator.geolocation.getCurrentPosition(p => { const q = [p.coords.latitude, p.coords.longitude]; if (E.meters(q, ENTRANCE.at) > 1500) { gps = null; toast('Você ainda não está no parque. No dia, toque de novo.'); } else { gps = q; toast('Localização atualizada.'); if (st.tab === 'mapa' && realMap() && L_) L_.setView(q, Math.max(17.5, L_.getZoom()), { animate: false }); } compute(); }, () => toast('Não consegui sua localização. Libere o GPS para este site.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
     },
   };
   // plano recebido: só entra o que o app conhece, no formato certo
@@ -321,9 +428,14 @@
   document.addEventListener('click', e => {
     if (e.target === $('#dlg')) return $('#dlg').close();
     const b = e.target.closest('button,[data-ride]'); if (!b) return; const D = b.dataset;
+    if (D.cat) { cat = D.cat; return drawFound(); }
     if (b.closest('#dlg')) $('#dlg').close();
-    if (D.tab) { st.tab = D.tab; save(); render(); scrollTo(0, 0); }
+    if (D.tab === 'mapa' && st.tab === 'mapa' && realMap() && L_) { focus = null; render(); fitPark(); } // tocar de novo em Mapa mostra o parque inteiro
+    else if (D.tab) { st.tab = D.tab; save(); render(); scrollTo(0, 0); }
     else if (D.do) acts[D.do]();
+    else if (D.place) goPlace(JSON.parse(D.place));
+    else if (D.find) { if (D.park) { turn++; loading = 0; openPark(D.park); save(); compute(); refresh(); } focus = null; layer = ''; render(); if (st.tab === 'mapa' && realMap()) L_.setView(E.byId[D.find].at, Math.max(17.5, L_.getZoom()), { animate: false }); detail(D.find); }
+    else if (D.layer) { layer = layer === D.layer ? '' : D.layer; focus = null; const x = $('.mtop .chips').scrollLeft; render(); $('.mtop .chips').scrollLeft = x; }
     else if (D.ride) detail(D.ride);
     else if (D.done) { const id = D.done, old = [ps.pos, gps, ps.prev]; markDone(id, true); if (!E.byId[id].meal) { ps.pos = id; gps = null; } compute(); scrollTo(0, 0); toast(`${E.byId[id].short}: feito.`, () => { markDone(id, false); [ps.pos, gps, ps.prev] = old; }); }
     else if (D.undo) { markDone(D.undo, false); compute(); }
@@ -335,13 +447,14 @@
     else if (D.sort) { st.sort = D.sort; save(); render(); }
     else if (D.pri) { const [i, v] = D.pri.split(':'); st.pri[i] = +v; compute(); }
   });
+  document.addEventListener('input', e => { if (e.target.id === 'q') { term = e.target.value; drawFound(); } });
   document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('g[data-ride]')) { e.preventDefault(); detail(e.target.dataset.ride); } });
   document.addEventListener('change', e => { if (e.target.id === 'park') { e.target.blur(); turn++; loading = 0; openPark(e.target.value); save(); compute(); scrollTo(0, 0); return refresh(); } const k = e.target.dataset.set; if (!k) return; st[k] = e.target.type === 'checkbox' ? e.target.checked : k === 'height' ? +e.target.value : k === 'theme' ? e.target.value : e.target.value || '12:30'; ps.prev = null; if (k === 'theme') theme(); compute(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) swReg?.update().catch(() => { }); if (!document.hidden && Date.now() - liveStamp > 60000) refresh(); });
   addEventListener('online', refresh);
   setInterval(() => { if (!document.hidden && !$('#dlg').open && !document.activeElement?.matches('input,select')) refresh(); }, 180000);
   setInterval(renderTop, 30000);
-  function theme() { document.documentElement.dataset.theme = st.theme || ''; }
+  function theme() { document.documentElement.dataset.theme = st.theme || 'claro'; }
   theme();
   let swReg; if ('serviceWorker' in navigator) {
     const had = navigator.serviceWorker.controller; let done;

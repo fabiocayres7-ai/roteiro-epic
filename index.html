@@ -11,13 +11,13 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" crossorigin media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@600;700&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="lib/leaflet.css"><link rel="stylesheet" href="style.css">
 </head><body>
 <header id="top"></header>
 <main id="view" aria-live="off"></main>
 <nav id="tabs" aria-label="Telas">
-<button data-tab="mapa">Mapa</button><button data-tab="agora">Agora</button><button data-tab="roteiro">Roteiro</button><button data-tab="filas">Filas</button><button data-tab="ajustes">Ajustes</button>
+<button data-tab="mapa"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7zM9 4v13M15 7v13"/></svg>Mapa</button><button data-tab="agora"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 8-12h-6z"/></svg>Agora</button><button data-tab="roteiro"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg>Roteiro</button><button data-tab="filas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Filas</button><button data-tab="ajustes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ajustes</button>
 </nav>
 <dialog id="dlg"></dialog><div id="toast" role="status"></div>
-<script src="parks.js"></script><script src="fotos.js"></script><script src="engine.js"></script><script src="app.js"></script>
+<script src="parks.js"></script><script src="fotos.js"></script><script src="lugares.js"></script><script src="lib/leaflet.js"></script><script src="engine.js"></script><script src="app.js"></script>
 </body></html>

@@ -40,6 +40,12 @@ window.FOTOS = {
 "by": "Jeremy Thompson",
 "lic": "CC BY 4.0",
 "page": "https://commons.wikimedia.org/wiki/File:Stardust_Racers_3.jpg"
+},
+{
+"f": "73ff18639a",
+"by": "Martin Lewison",
+"lic": "CC BY 4.0",
+"page": "https://commons.wikimedia.org/wiki/File:Stardust_Racers_5.jpg"
 }
 ],
 "43df71bf-aa7c-46c0-925c-46f69d8bf23f": [
@@ -68,6 +74,13 @@ window.FOTOS = {
 "by": "HerveParcs",
 "lic": "CC BY-SA 4.0",
 "page": "https://commons.wikimedia.org/wiki/File:Interior_of_the_Monsters_Unchained_queue,_Dark_Universe,_Universal_Epic_Universe,_May_2026.jpg"
+},
+{
+"f": "1fec8b14d6",
+"by": "Gfgbeach",
+"lic": "CC0",
+"page": "https://commons.wikimedia.org/wiki/File:The_Burning_Blade_Tavern_Epic_Universe.jpg",
+"area": 1
 }
 ],
 "eaca831d-bcbb-4a1e-9bf0-6ea97ccc88e0": [
