@@ -65,7 +65,7 @@
         if (t + it.dur > ctx.day.close) { missed.push(it); cost += 1000; continue; }
         cost += (early + late) * 3; stops.push({ it, walk: 0, arrive: t, wait: 0, begin: t, end: t + it.dur }); t += it.dur; continue;
       }
-      const wk = ctx.memo && ((ctx.memo[pos.id || '@'] ??= {}).w ??= {}), w = wk ? wk[it.id] ??= walk(pos, it) : walk(pos, it); let a = t + w, q;
+      const wk = ctx.memo && !it.anywhere && ((ctx.memo[pos.id || '@'] ??= {}).w ??= {}), w = it.anywhere ? 0 : wk ? wk[it.id] ??= walk(pos, it) : walk(pos, it); let a = t + w, q;
       if (it.show) {
         const s = times(it, ctx).find(x => x >= a + 10);
         if (s == null || s > ctx.day.close) { missed.push(it); cost += it.p === 2 ? 1000 : 300; continue; }
@@ -77,7 +77,7 @@
       // imperdíveis mais cedo em caso de empate; nada de deixar para a última meia hora
       cost += w * 1.2 + q + (it.p === 2 ? (a - ctx.start) * .03 : 0) + Math.max(0, a - ctx.day.close + 30);
       stops.push({ it, walk: w, arrive: a, wait: q, begin: a + q, end: a + q + it.dur });
-      t = a + q + it.dur + SLACK; pos = it;
+      t = a + q + it.dur + SLACK; if (!it.anywhere) pos = it; // compromisso sem lugar: continua de onde estava
     }
     return { cost, stops, missed, end: stops.length ? stops[stops.length - 1].end : t };
   }

@@ -1,0 +1,73 @@
+// O que provar em cada parque: [área, prato, lugar, o que é, 1 = pedido pelo app confirmado, nome no lugares.js se for diferente]
+// Conferido em 26/12/2026 em páginas dos parques e guias (Discover Universal, Orlando Informer, Disney Food Blog, AllEars, Mickey Visit). Só itens fixos, sem festival.
+window.COMIDAS = {
+  epic: [
+    ['berk', 'Cone de macarrão com queijo', "Hooligan's Grog & Gruel", 'Mac & Cheese Cone: macarrão cremoso dentro de um cone de pão. É o lanche mais famoso do parque'],
+    ['nintendo', 'DK Crush Float', 'The Bubbly Barrel', 'Sorvete de banana e abacaxi no refrigerante de abacaxi'],
+    ['nintendo', 'Mario Burger', 'Toadstool Cafe', 'Hambúrguer com bacon e cogumelos, com batata trufada'],
+    ['nintendo', 'Calzone casco vermelho', "Yoshi's Snack Island", 'Red Shell Calzone, para comer com a mão'],
+    ['dark', "Hunter's Garlic Stake", 'The Burning Blade Tavern', 'Pretzel crocante de manteiga e alho, com molho de alho'],
+    ['dark', 'Labotocotta', 'Das Stakehaus', 'Panna cotta de iogurte grego em forma de cérebro'],
+    ['dark', 'Bolinhos de canela', "De Lacey's Cottage", 'Warm Hearted Cinnamon Bites, quentinhos'],
+    ['potter', 'Crepe de cerveja amanteigada', 'Café L’air De La Sirène', 'Bièraubeurre Crêpe. O cardápio de crepes muda: confira se ainda tem'],
+    ['celestial', 'Pizza Lunare', 'Pizza Moon', 'Pizza para dividir'],
+  ],
+  usf: [
+    ['potter', 'Cerveja amanteigada congelada', 'The Hopping Pot', 'Frozen Butterbeer, sem álcool'],
+    ['potter', 'Pastéis de carne', 'The Hopping Pot', 'Beef Pasties, três por porção'],
+    ['potter', 'Batata recheada', 'London Taxi Hut', 'Assada, com creme azedo, queijo e bacon'],
+    ['dream', 'Shrekzel', 'Swamp Snacks', 'Pretzel com a cara do Shrek e queijo verde'],
+    ['minion', 'Picolé dos Minions', 'Freeze Ray Pops', 'Vários sabores, como limonada de mirtilo'],
+    ['prod', 'Sanduíche caprese', 'TODAY Cafe', 'Muçarela, tomate e manjericão na ciabatta'],
+  ],
+  ioa: [
+    ['potter', 'Fudge de cerveja amanteigada', 'Honeydukes', 'Butterbeer Fudge, bom para levar'],
+    ['potter', 'Cauldron Cake', 'Honeydukes', 'Bolo de chocolate num caldeirão de silicone que fica com você'],
+    ['seuss', 'Batatas com ovo e presunto', 'Green Eggs and Ham', 'Green Eggs and Ham Tots: bolinhos de batata com ovo, presunto e queijo'],
+    ['jurassic', 'Churros', 'Natural Selections', 'Com açúcar e canela'],
+    ['jurassic', 'Coxa de peru defumada', 'Quiosques do Jurassic Park', 'Turkey Leg, perto do River Adventure. Dá para dividir'],
+    ['toon', 'Dole Whip', "Wimpy's", 'Sorvete cremoso de abacaxi'],
+    ['Entrada do parque', 'Bomba de chocolate', 'Croissant Moon Bakery', 'Boa parada na chegada ou na saída', 0, 'Crossaint Moon Bakery'],
+  ],
+  sea: [
+    ['', "Pete's Famous Fries", "Captain Pete's Island Hot Dogs", 'Batata frita com chili e queijo. Também tem cachorro-quente gigante', 1],
+    ['', 'Pretzel Dog', "Mama's Pretzel Kitchen", 'Salsicha enrolada em massa de pretzel'],
+    ['', 'Brisket texano', "Voyager's Smokehouse", 'Carne defumada devagar na lenha', 1, 'Voyagers Smokehouse BBQ'],
+    ['', 'Mini-hambúrgueres', 'Sharks Underwater Grill', 'Refeição na mesa, ao lado do aquário de tubarões. Vale reservar', 0, 'Sharks Underwater Grill & Bar'],
+  ],
+  bgt: [
+    ['stanley', 'Brisket texano', 'Zambia Smokehouse', 'Carne defumada devagar, com batata temperada', 1],
+    ['stanley', 'Costela com frango defumado', 'Zambia Smokehouse', 'Smoked Rib & Chicken Platter, prato grande', 1],
+    ['stanley', 'Asinhas SheiKra', 'SheiKra Eats', 'Sete asinhas: simples, picante ou limão com pimenta', 1],
+    ['stanley', 'Cheesesteak', 'SheiKra Eats', 'Sanduíche de carne fatiada, pimentão, cebola e queijo', 1],
+    ['stanley', 'Brownie com sorvete', 'SheiKra Eats', 'Brownie quente, sorvete e caramelo', 1],
+  ],
+  mk: [
+    ['adv', 'Dole Whip', 'Aloha Isle', 'Sorvete cremoso de abacaxi, o clássico do parque. A fila cresce ao longo do dia', 1, 'Aloha Isle Refreshments'],
+    ['adv', 'Dole Whip de laranja', 'Sunshine Tree Terrace', 'No copo ou com refrigerante'],
+    ['fan', 'Rolo de canela quente', "Gaston's Tavern", 'Warm Cinnamon Roll, grande'],
+    ['lib', 'Hushpuppies', 'Columbia Harbour House', 'Bolinhos fritos de milho', 1, 'Columbia Harbor House'],
+    ['main', 'Corn Dog Nuggets', "Casey's Corner", 'Salsichinhas empanadas. A loja já ficou um tempo fechada: confira no app da Disney'],
+    ['main', 'Sundae', 'Plaza Ice Cream Parlor', 'Sorvete de massa na rua principal'],
+  ],
+  ep: [
+    ['show', 'School Bread', 'Kringla Bakeri og Kafe', 'Noruega. Pão doce com creme de baunilha e coco', 0, 'Kringla Bakeri Og Kafe'],
+    ['show', 'Sanduíche de sorvete no brioche', "L'Artisan des Glaces", 'França. Pão quentinho com sorvete'],
+    ['show', 'Pain au chocolat e croque monsieur', 'Les Halles', 'França. Padaria boa para café ou lanche', 0, 'Les Halles Boulangerie & Pâtisserie'],
+    ['show', 'Biscoito com caramelo', 'Karamell-Küche', 'Alemanha. Doces de caramelo Werther’s', 0, 'Karamell Küche'],
+    ['show', 'Raspadinha japonesa', 'Kabuki Cafe', 'Japão. Kakigōri, boa no calor'],
+    ['show', 'Peixe com batata', 'Yorkshire County Fish Shop', 'Reino Unido. Fish and chips'],
+    ['show', 'Pizza em fatia', 'Via Napoli', 'Itália. Na janela de rua, sem reserva', 0, 'Via Napoli Ristorante e Pizzeria'],
+    ['cel', 'Waffle de Liège', 'Connections Eatery', 'Waffle doce, no salão perto da bola'],
+  ],
+  hs: [
+    ['star', 'Ronto Wrap', 'Ronto Roasters', 'Pão com carne de porco e linguiça. O favorito do parque', 1],
+    ['star', 'Leite azul ou verde', 'Milk Stand', 'Bebida gelada do Star Wars'],
+    ['toy', 'Totchos', "Woody's Lunch Box", 'Bolinhos de batata com chili e queijo', 1],
+  ],
+  ak: [
+    ['pand', 'Cheeseburger Pods', "Satu'li Canteen", 'Pãozinho no vapor com recheio de cheeseburger', 1],
+    ['pand', 'Pretzel gigante', 'Pongu Pongu', 'Dá para dividir'],
+    ['disc', 'Churros', 'Nomad Lounge', 'Para comer sentado, com calma'],
+  ],
+};
