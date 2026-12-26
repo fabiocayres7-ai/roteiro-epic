@@ -1,11 +1,16 @@
 {
-  const E = Engine, API = 'https://api.themeparks.wiki/v1/entity/12dbb85b-265f-44e6-bccf-f1faa17211fc/', KEY = 'epic1';
-  const ENTRANCE = { land: 'celestial', at: [28.4396, -81.4466] }, demo = new URLSearchParams(location.search).get('demo');
+  const root = window, E = Engine, API = 'https://api.themeparks.wiki/v1/entity/', KEY = 'epic1';
+  const demo = new URLSearchParams(location.search).get('demo');
   const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-  const st = Object.assign({ tab: 'agora', pri: {}, done: {}, snooze: {}, height: 0, sr: false, express: false, early: false, meal: '12:30', crowd: {}, sort: 'fila', hist: {} }, load());
+  const st = Object.assign({ pri: {}, height: 0, sr: false, express: false, early: false, meal: '12:30', sort: 'fila', mapMode: 'fila', park: 'epic', parks: {} }, load(), { tab: 'mapa' });
+  // cada parque guarda o próprio dia; o que veio da versão só com o Epic vai para ele
+  const PER_PARK = ['done', 'snooze', 'crowd', 'hist', 'date', 'pos', 'force', 'prev', 'days', 'shows', 'lastLive'];
+  if (!st.parks.epic) { st.parks.epic = {}; for (const k of PER_PARK) if (st[k] != null) st.parks.epic[k] = st[k]; }
+  for (const k of PER_PARK) delete st[k];
+  if (!E.PARKS[st.park]) st.park = 'epic';
+  let ps; // estado do parque aberto
   const save = () => { if (!demo) try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { } };
-  if (demo) Object.assign(st, { done: {}, snooze: {}, date: null, tab: 'agora', pos: null, force: null, hist: {}, prev: null });
 
   // ---- tempo: sempre no fuso de Orlando
   const parkTime = d => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value])); return { date: `${p.year}-${p.month}-${p.day}`, min: p.hour * 60 + +p.minute }; };
@@ -15,8 +20,12 @@
   const isBusy = d => { const m = d.slice(5); return m >= '12-20' || m <= '01-03'; };
 
   // ---- dados
-  let days = st.days || {}, live = null, liveAt = 0, liveStamp = 0, shows = st.shows || {}, err = '', loading = false, gps = null, result = null, pick = null;
-  if (st.lastLive && !demo) ({ live, stamp: liveStamp } = st.lastLive);
+  let ENTRANCE, days, live, liveStamp, shows, err = '', loading = 0, turn = 0, gps = null, result = null, pick = null;
+  function openPark(id) {
+    st.park = id; E.use(id); ps = demo ? { done: {}, snooze: {}, crowd: {}, hist: {} } : st.parks[id] = Object.assign({ done: {}, snooze: {}, crowd: {}, hist: {} }, st.parks[id]);
+    ENTRANCE = { land: E.PARK.first, at: E.PARK.entrance }; days = ps.days || {}; shows = ps.shows || {}; live = null; liveStamp = 0; gps = null; result = null; err = '';
+    if (ps.lastLive) ({ live, stamp: liveStamp } = ps.lastLive);
+  }
   function readSchedule(s) {
     const out = {};
     for (const x of s.schedule || []) {
@@ -37,74 +46,79 @@
     for (const d in sh) for (const i in sh[d]) sh[d][i].sort((a, b) => a - b);
     return { out, sh };
   }
-  const get = async p => { const c = new AbortController(), t = setTimeout(() => c.abort(), 12000); try { const r = await fetch(API + p, { cache: 'no-store', signal: c.signal }); if (!r.ok) throw Error(r.status); return await r.json(); } finally { clearTimeout(t); } };
+  const get = async p => { const c = new AbortController(), t = setTimeout(() => c.abort(), 12000); try { const r = await fetch(API + E.PARK.api + '/' + p, { cache: 'no-store', signal: c.signal }); if (!r.ok) throw Error(r.status); return await r.json(); } finally { clearTimeout(t); } };
   function demoLive() {
-    const d = today(), f = [.35, 1.1, .8, 1.3, .6, 1, 1.4, .7, 1.2, 1, 1, .8, 1]; live = {};
+    const d = today(), f = [.35, 1.1, .8, 1.3, .6, 1, 1.4, .7, 1.2, 1, 1, .8, 1, .5, 1.1, .9, 1.2, .7]; live = {};
     E.RIDES.forEach((r, i) => live[r.id] = { status: i === 1 ? 'DOWN' : 'OPERATING', wait: i === 1 ? null : Math.round(E.typical(r, now().min, d) * f[i] / 5) * 5, single: r.sr && i !== 1 ? 10 : null, express: null });
     liveStamp = Date.now();
   }
   async function refresh() {
-    if (loading) return; loading = true; err = ''; renderTop();
+    if (loading) return; const me = loading = ++turn; err = ''; renderTop();
     try {
       if (demo) demoLive();
       else {
         const [l, s] = await Promise.allSettled([get('live'), get('schedule')]);
-        if (s.status === 'fulfilled') { days = readSchedule(s.value); st.days = days; }
+        if (me !== turn) return; // trocou de parque no meio
+        if (s.status === 'fulfilled') { days = readSchedule(s.value); ps.days = days; }
         if (l.status === 'rejected') throw l.reason;
         const r = readLive(l.value); live = r.out; Object.assign(shows, r.sh);
         for (const d in shows) if (d < now().date) delete shows[d];
-        liveStamp = Date.now(); st.shows = shows; st.lastLive = { live, stamp: liveStamp };
-        const t = now(); if (st.hist.date !== t.date) st.hist = { date: t.date, w: {} };
-        if (openNow()) for (const id in live) if (live[id].wait != null) (st.hist.w[id] ??= []).push([t.min, live[id].wait]);
-        for (const id in st.hist.w) st.hist.w[id] = st.hist.w[id].slice(-60);
+        liveStamp = Date.now(); ps.shows = shows; ps.lastLive = { live, stamp: liveStamp };
+        const t = now(); if (ps.hist.date !== t.date) ps.hist = { date: t.date, w: {} };
+        if (openNow()) for (const id in live) if (live[id].wait != null) (ps.hist.w[id] ??= []).push([t.min, live[id].wait]);
+        for (const id in ps.hist.w) ps.hist.w[id] = ps.hist.w[id].slice(-60);
       }
-    } catch { err = 'Sem conexão com as filas ao vivo.'; }
-    loading = false; save(); compute();
+    } catch { if (me !== turn) return; err = 'Sem conexão com as filas ao vivo.'; }
+    loading = 0; save(); compute();
   }
   const today = () => (demo ? { open: 600, close: 1320, early: 540 } : days[now().date]);
   const openNow = () => { const d = today(), t = now().min; return !!d && t >= (st.early && d.early || d.open) && t < d.close; };
   const visitDate = () => {
     const t = now(); if (demo) return t.date;
     const valid = Object.keys(days).filter(d => d > t.date || (d === t.date && t.min < days[d].close)).sort();
-    return valid.includes(st.date) ? st.date : valid[0] || t.date;
+    return valid.includes(ps.date) ? ps.date : valid[0] || t.date;
   };
   const isLive = () => openNow() && visitDate() === now().date;
-  const doneToday = () => st.done[visitDate()] || [];
-  const priOf = i => st.pri[i.id] ?? i.pri, tooShort = i => i.min && st.height && st.height < i.min;
-  const crowdOf = d => st.crowd[d] ?? (isBusy(d) ? 1.45 : 1);
+  const doneToday = () => ps.done[visitDate()] || [];
+  const priOf = i => st.pri[i.id] ?? i.pri, tooShort = i => st.height && (i.min && st.height < i.min || i.max && st.height > i.max);
+  const crowdOf = d => ps.crowd[d] ?? (isBusy(d) ? 1.45 : 1);
 
   function context(d) {
     const t = now(), day = (demo ? today() : days[d]) || { open: 600, close: 1260 }, lv = isLive();
     const fresh = lv && live && Date.now() - liveStamp < 90 * 60000, start = lv ? t.min : (d === t.date && t.min > day.open ? t.min : st.early && day.early || day.open);
-    const last = E.byId[st.pos], pos = lv && gps ? nearest(gps) : lv && last ? last : ENTRANCE;
+    const last = E.byId[ps.pos], pos = lv && gps ? nearest(gps) : lv && last ? last : ENTRANCE;
     const [h, m] = (st.meal || '12:30').split(':').map(Number);
     return { day, start, now: t.min, pos, meal: h * 60 + m, crowd: crowdOf(d), live: fresh ? live : null, liveAt: t.min - (Date.now() - liveStamp) / 60000, sr: st.sr, express: st.express, showTimes: shows[d] };
   }
   function nearest(p) { const best = E.RIDES.reduce((a, r) => E.meters(p, r.at) < E.meters(p, a.at) ? r : a); return { land: best.land, at: p }; }
+  // fechada de vez no dia, em reforma, ou que a fonte deixou de informar: não entra no roteiro
+  const shut = (i, d, lv) => (i.off && d < i.off) || (lv && live && !i.meal && !i.show && !demo && (!live[i.id] || live[i.id].status === 'REFURBISHMENT' || (live[i.id].status === 'CLOSED' && now().min > days[d].open + 45)));
   function compute() {
     const d = visitDate(), ctx = context(d), dn = doneToday(), lv = isLive();
-    const pool = E.ITEMS.filter(i => !dn.includes(i.id) && priOf(i) > 0 && !tooShort(i) && !(ctx.live && ctx.live[i.id]?.status === 'REFURBISHMENT') && !(i.meal && ctx.start > ctx.meal + 120)).map(i => ({ ...i, p: priOf(i) }));
-    const items = lv ? pool.filter(i => !(st.snooze[i.id] > Date.now())) : pool;
-    if (st.force && !items.some(i => i.id === st.force)) st.force = null;
-    result = { ...E.plan(items, ctx, { alts: lv, prev: st.prev, force: st.force }), ctx, d, lv, all: pool.length, snoozed: pool.length - items.length };
-    st.prev = lv ? result.stops[0]?.it.id : null; save(); render();
+    const pool = E.ITEMS.filter(i => !dn.includes(i.id) && priOf(i) > 0 && !tooShort(i) && !shut(i, d, lv && ctx.live) && !(i.show && !E.times(i, ctx).length) && !(i.meal && ctx.start > ctx.meal + 120)).map(i => ({ ...i, p: priOf(i) }));
+    const items = lv ? pool.filter(i => !(ps.snooze[i.id] > Date.now())) : pool;
+    if (ps.force && !items.some(i => i.id === ps.force)) ps.force = null;
+    result = { ...E.plan(items, ctx, { alts: lv, prev: ps.prev, force: ps.force }), ctx, d, lv, all: pool.length, shut: E.RIDES.filter(i => priOf(i) > 0 && !dn.includes(i.id) && shut(i, d, lv && ctx.live)), snoozed: pool.length - items.length };
+    ps.prev = lv ? result.stops[0]?.it.id : null; save(); render();
   }
 
-  // ---- imagens: uma por atração marcante, a da área para o resto
-  const ART = { 'Stardust': 'cometas', 'Mine-Cart': 'mina', 'Werewolf': 'lobo' }, LAND_ART = { celestial: 'celestial', nintendo: 'pistas', dark: 'castelo', berk: 'berk', potter: 'magia' };
-  const art = i => `img/${ART[i.short] || LAND_ART[i.land] || 'celestial'}.jpg`;
-  const thumb = i => `<img class="th" src="${art(i)}" alt="" width="64" height="64" loading="lazy">`;
+  // ---- imagens: foto real quando há (fotos.js, com crédito); se não, a ilustração da área
+  const ART = { 'Mine-Cart': 'mina', 'Werewolf': 'lobo' }, LAND_ART = { celestial: 'celestial', nintendo: 'pistas', dark: 'castelo', berk: 'berk', potter: 'magia' };
+  const photos = i => (root.FOTOS || {})[i.id] || [];
+  const art = i => photos(i)[0] ? `img/f/${photos(i)[0].f}.jpg` : `img/${st.park === 'epic' ? ART[i.short] || LAND_ART[i.land] || 'celestial' : E.PARK.art}.jpg`;
+  const thumb = i => `<img class="th" src="${art(i).replace('img/f/', 'img/f/s/')}" alt="" width="64" height="64" loading="lazy">`;
+  const credit = p => `${p.area ? 'Foto do lugar, não da atração' : 'Foto'}: ${esc(p.by)}, <a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.lic)}</a>`;
 
   // ---- telas
   const cls = w => w == null ? 'soft' : w <= 20 ? 'lo' : w <= 45 ? 'mid' : 'hi';
-  const waitNow = r => { const c = result.ctx, l = c.live?.[r.id]; if (!result.lv) return null; if (l && l.status !== 'OPERATING') return { off: l.status === 'DOWN' ? 'parada' : l.status === 'REFURBISHMENT' ? 'reforma' : 'fechada' }; return { w: Math.max(0, E.wait(r, c.now, c)), est: !l || l.wait == null }; };
-  const trend = r => { const h = st.hist.date === now().date && st.hist.w[r.id]; if (!h || h.length < 2) return ''; const l = h[h.length - 1], o = [...h].reverse().find(x => l[0] - x[0] >= 20); if (!o) return ''; const d = l[1] - o[1]; return d <= -10 ? `, caiu ${-d} min` : d >= 10 ? `, subiu ${d} min` : ''; };
-  const best = r => { const c = result.ctx, f = E.forecast(r, c, result.lv ? c.now : c.day.open); return f.length ? f.reduce((a, b) => b.w < a.w ? b : a) : null; };
+  const waitNow = r => { const c = result.ctx, l = c.live?.[r.id]; if (r.off && result.d < r.off) return { off: 'reforma' }; if (!result.lv) return null; if (c.live && !l && !demo) return { off: 'fechada' }; if (l && l.status !== 'OPERATING') return { off: l.status === 'DOWN' ? 'parada' : l.status === 'REFURBISHMENT' ? 'reforma' : 'fechada' }; return { w: Math.max(0, E.wait(r, c.now, c)), est: !l || l.wait == null }; };
+  const trend = r => { const h = ps.hist.date === now().date && ps.hist.w[r.id]; if (!h || h.length < 2) return ''; const l = h[h.length - 1], o = [...h].reverse().find(x => l[0] - x[0] >= 20); if (!o) return ''; const d = l[1] - o[1]; return d <= -10 ? `, caiu ${-d} min` : d >= 10 ? `, subiu ${d} min` : ''; };
+  const best = r => { const c = result.ctx, f = E.forecast(r, c, result.lv ? c.now : c.day.open), n = result.lv && waitNow(r); if (n && !n.off) f.unshift({ t: c.now, w: n.w, now: 1 }); return f.length ? f.reduce((a, b) => b.w < a.w ? b : a) : null; };
   function why(s) {
     const c = result.ctx, r = s.it, out = [];
     if (r.meal) return 'É a hora que você escolheu para comer, e no almoço várias filas estão no pico.';
     if (r.show) return `Próxima sessão às ${hm(s.begin)}. Chegue uns 10 minutos antes.`;
-    if (st.force === r.id) out.push('Você escolheu começar por aqui.');
+    if (ps.force === r.id) out.push('Você escolheu começar por aqui.');
     const later = E.wait(r, Math.min(s.arrive + 90, c.day.close - 30), c), typ = Math.round(r.avg * c.crowd);
     if (s.wait <= typ * .7) out.push(`Fila de ${s.wait} min, bem abaixo dos ${typ} min esperados para o dia.`);
     if (later >= s.wait + 10) out.push(`Em 1h30 deve subir para uns ${later} min.`);
@@ -112,30 +126,67 @@
     return out.join(' ') || 'É a ordem que soma menos fila e menos caminhada no resto do dia.';
   }
   function renderTop() {
+    if (document.activeElement?.id === 'park') return; // não fecha a lista enquanto a pessoa escolhe
     const age = liveStamp ? Math.floor((Date.now() - liveStamp) / 60000) : null, t = now();
-    const txt = loading ? 'Atualizando…' : demo ? 'Demonstração com filas inventadas' : err ? `${err}${age != null ? ` Dados de ${age} min atrás.` : ''}` : isLive() ? `Ao vivo, atualizado ${age ? `há ${age} min` : 'agora'}` : `Em Orlando são ${hm(t.min)}, parque fechado`;
-    $('#top').innerHTML = `<div class="wrap"><div><h1>Roteiro Epic</h1><small>${esc(txt)}</small></div><button data-do="${demo ? 'exit' : 'refresh'}">${demo ? 'Sair' : 'Atualizar'}</button></div>`;
+    const txt = loading ? 'Atualizando…' : demo ? 'Demonstração com filas inventadas' : err ? `${err}${age != null ? ` Dados de ${age} min atrás.` : ''}` : isLive() ? `Ao vivo, atualizado ${age ? `há ${age} min` : 'agora'}` : openNow() ? `Parque aberto. Você está vendo ${dayName(visitDate())}` : `Em Orlando são ${hm(t.min)}, parque fechado`;
+    $('#top').innerHTML = `<div class="wrap"><div><h1><select id="park" aria-label="Parque">${Object.entries(E.PARKS).map(([k, p]) => `<option value="${k}" ${k === st.park ? 'selected' : ''}>${p.name}</option>`).join('')}</select></h1><small>${esc(txt)}</small></div><button data-do="${demo ? 'exit' : 'refresh'}">${demo ? 'Sair' : 'Atualizar'}</button></div>`;
   }
   const stopNum = s => s.it.meal ? `${s.it.dur} <small>min</small>` : s.it.show ? `${hm(s.begin)}` : `${s.wait} <small>min</small>`;
+  // Mapa: posições reais (norte em cima), afastadas o bastante para caber número e nome.
+  const layouts = {};
+  function layout() {
+    if (layouts[st.park]) return layouts[st.park];
+    const W = 380, its = [...E.RIDES, ...E.SHOWS], la = its.map(i => i.at[0]), lo = its.map(i => i.at[1]), k = Math.cos(la[0] * Math.PI / 180);
+    const minX = Math.min(...lo), maxX = Math.max(...lo), maxY = Math.max(...la), minY = Math.min(...la), H = Math.max(430, Math.min(620, 330 * (maxY - minY) / ((maxX - minX) * k)), its.length * 31);
+    const n = its.map(i => { const x = 34 + (i.at[1] - minX) / (maxX - minX) * (W - 68), y = 44 + (maxY - i.at[0]) / (maxY - minY) * (H - 88); return { i, x, y, ox: x, oy: y, w: Math.max(50, i.short.length * 6.1 + 8), h: 61 }; });
+    for (let t = 0; t < 700; t++) {
+      for (const a of n) { a.x += (a.ox - a.x) * .02; a.y += (a.oy - a.y) * .02; }
+      for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) {
+        const a = n[i], b = n[j], dx = b.x - a.x || .1, dy = b.y - a.y || .1, px = (a.w + b.w) / 2 - Math.abs(dx), py = (a.h + b.h) / 2 - Math.abs(dy);
+        if (px <= 0 || py <= 0) continue;
+        if (px < py) { const m = px / 2 * Math.sign(dx); a.x -= m; b.x += m; } else { const m = py / 2 * Math.sign(dy); a.y -= m; b.y += m; }
+      }
+      for (const a of n) { a.x = Math.min(W - a.w / 2 - 2, Math.max(a.w / 2 + 2, a.x)); a.y = Math.min(H - 34, Math.max(26, a.y)); }
+    }
+    return layouts[st.park] = { n, W, H };
+  }
+  const HUES = [265, 200, 25, 150, 330, 95, 50, 230];
   function map() {
-    const nx = result.stops[0]?.it.id, dn = doneToday(), L = (x, y, t) => `<text x="${x}" y="${y}" font-size="12.5" font-weight="700" fill-opacity=".75">${t}</text>`;
-    const blob = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="22" fill="var(--field)"/>`;
-    return `<svg class="map" viewBox="0 0 364 372" role="group" aria-label="Mapa das filas"><path d="M180 60V300M46 180H318" stroke="var(--field)" stroke-width="26"/>${blob(92, 4, 176, 82) + blob(4, 106, 86, 146) + blob(274, 78, 88, 202) + blob(60, 266, 240, 104)}<circle cx="184" cy="172" r="68" fill="var(--field)"/>${L(180, 22, 'Ministério da Magia') + L(47, 124, 'Dark Universe') + L(318, 97, 'Berk') + L(184, 122, 'Celestial Park') + L(112, 284, 'Nintendo')}
-    ${E.RIDES.filter(r => r.xy).map(r => { const w = waitNow(r), [x, y] = r.xy, d = dn.includes(r.id), v = d ? '✓' : !w ? Math.round(r.avg * result.ctx.crowd) : w.off ? '–' : w.w, c = d || w?.off ? 'soft' : cls(v), col = c === 'soft' ? 'var(--soft)' : `var(--${c})`; return `<g data-ride="${r.id}" tabindex="0" role="button" aria-label="${esc(r.short)}: ${d ? 'já fui' : w?.off || v + ' min'}">${r.id === nx ? `<circle cx="${x}" cy="${y}" r="21" fill="none" stroke="var(--accent)" stroke-width="4"/>` : ''}<circle cx="${x}" cy="${y}" r="16" fill="${col}"/><text x="${x}" y="${y + 5}" font-size="14" font-weight="700" style="fill:var(--bg)">${v}</text><text x="${x}" y="${y + 29}" font-size="11.5">${esc(r.short)}</text></g>`; }).join('')}</svg>`;
+    const { n, W, H } = layout(), nx = result.stops[0]?.it.id, dn = doneToday(), c = result.ctx, lk = Object.keys(E.LANDS), hora = st.mapMode === 'hora';
+    const hue = l => HUES[lk.indexOf(l) % HUES.length];
+    const zones = lk.map(l => { const p = n.filter(a => a.i.land === l); return p.length ? `<path d="M${p.map(a => `${a.x.toFixed(0)} ${(a.y + 5).toFixed(0)}`).join('L')}" style="--h:${hue(l)}" class="zone"/>` : ''; }).join('');
+    const pin = ({ i, x, y }) => {
+      const d = dn.includes(i.id), w = i.show ? null : waitNow(i), b = hora && !i.show && !w?.off ? best(i) : null; let v, k, say;
+      if (d) { v = '✓'; k = 'soft'; say = 'já fui'; }
+      else if (i.show) { const t = E.times(i, c).find(t => !result.lv || t >= c.now); v = t == null ? '–' : hm(t); k = t == null ? 'soft' : 'show'; say = t == null ? 'sem horário' : `sessão às ${v}`; }
+      else if (w?.off) { v = '–'; k = 'soft'; say = w.off; }
+      else if (b) { v = b.now ? 'Já' : hm(b.t); k = cls(b.w); say = b.now ? `melhor agora, ${b.w} min` : `melhor às ${v}, ${b.w} min`; }
+      else { v = w ? w.w : Math.round(i.avg * c.crowd); k = cls(v); say = `${v} min`; if (w?.est) { v = '~' + v; say += ', estimativa'; } }
+      const wide = String(v).length > 3, col = k === 'soft' ? 'var(--soft)' : k === 'show' ? 'var(--link)' : `var(--${k})`;
+      return `<g data-ride="${i.id}" tabindex="0" role="button" aria-label="${esc(i.name)}: ${say}">${i.id === nx ? `<rect x="${x - (wide ? 29 : 23)}" y="${y - 23}" width="${wide ? 58 : 46}" height="46" rx="23" fill="none" stroke="var(--accent)" stroke-width="4"/>` : ''}<rect x="${x - (wide ? 24 : 18)}" y="${y - 18}" width="${wide ? 48 : 36}" height="36" rx="18" fill="${col}"/><text x="${x}" y="${y + 5.5}" font-size="16" font-weight="700" style="fill:var(--bg)">${v}</text><text x="${x}" y="${y + 31}" font-size="11.5" font-weight="600" class="nm">${esc(i.short)}</text></g>`;
+    };
+    return `<svg class="map" viewBox="0 0 ${W} ${H}" role="group" aria-label="Mapa das filas">${zones}${n.map(pin).join('')}</svg><p class="lands">${lk.filter(l => n.some(a => a.i.land === l)).map(l => `<span style="--h:${hue(l)}">${E.LANDS[l].name}</span>`).join('')}</p>`;
   }
   const views = {
+    mapa() {
+      const { stops, lv, d, ctx, shut } = result, s = stops[0];
+      const next = s ? `<button class="next" data-tab="${lv ? 'agora' : 'roteiro'}">${thumb(s.it)}<span><small>${lv ? 'Vá agora para' : `${esc(dayName(d))}, comece por`}</small><b>${esc(s.it.name)}</b><small>${s.it.meal ? `${s.it.dur} min de pausa` : s.it.show ? `Sessão às ${hm(s.begin)}` : `${s.wait} min de fila, ${s.walk} min a pé`}</small></span></button>` : '';
+      return `<div class="wrap">${next}<div class="seg" style="margin-top:14px">${[['fila', lv ? 'Fila agora' : 'Fila esperada'], ['hora', 'Melhor hora']].map(([v, n]) => `<button data-map="${v}" aria-pressed="${st.mapMode === v}">${n}</button>`).join('')}</div>
+      ${map()}<p class="soft">${st.mapMode === 'hora' ? 'Hora prevista de menor fila até o parque fechar; “Já” quer dizer que agora é o melhor momento. A cor mostra o tamanho dela.' : lv ? 'Minutos de espera ao vivo; com ~ é estimativa, porque o parque não informou.' : 'Parque fechado: média esperada para o dia.'} Roxo é a próxima sessão de show. O anel marca sua próxima parada. Toque para ver foto e descrição.</p>
+      ${shut.length ? `<p class="note">Fechadas, fora do roteiro: ${shut.map(i => esc(i.short)).join(', ')}. ${lv ? 'Se abrirem, voltam sozinhas.' : ''}</p>` : ''}</div>`;
+    },
     agora() {
       const { stops, alts, lv, ctx, d, all, snoozed } = result, s = stops[0]; let hero;
-      if (!Object.keys(days).length && !demo) hero = `<h2>Não consegui ver os horários</h2><p>Confira a internet e toque em Atualizar. O roteiro abaixo usa o horário das 10h às 21h.</p>`;
+      if (!Object.keys(days).length && !demo) hero = `<h2>Não consegui ver os horários</h2><p>Confira a internet e toque em Atualizar. O roteiro usa o horário das 10h às 21h.</p>`;
       else if (!s) hero = lv ? (all ? `<h2>${snoozed ? 'Tudo adiado' : 'Não dá mais tempo'}</h2><p>${snoozed ? 'Você adiou o que faltava. As atrações voltam em até 45 minutos.' : 'O que falta não cabe antes de o parque fechar.'}</p>` : '<h2>Você fez tudo!</h2><p>Quer repetir? Veja abaixo as menores filas agora.</p>') : '<h2>Escolha o que quer visitar</h2><p>Marque as atrações em Ajustes.</p>';
       else if (lv) hero = `<p>Vá agora para</p><h2>${esc(s.it.name)}</h2><div class="facts"><div><b>${s.it.meal ? s.it.dur : s.it.show ? hm(s.begin) : s.wait}</b><span>${s.it.meal ? 'min de pausa' : s.it.show ? 'sessão' : 'min de fila'}</span></div>${s.it.meal ? '' : `<div><b>${s.walk}</b><span>min a pé</span></div>`}<div><b>${hm(s.end)}</b><span>você sai</span></div></div><p>${esc(why(s))}</p><div class="act"><button class="pri" data-done="${s.it.id}">${s.it.meal ? 'Já comi' : 'Já fui'}</button><button class="sec" data-snooze="${s.it.id}">Agora não</button></div>`;
       else hero = `<p>${esc(dayName(d))}, parque das ${hm(ctx.day.open)} às ${hm(ctx.day.close)}</p><h2>Comece por ${esc(s.it.short)}</h2><p>Chegue ao portão às ${hm(ctx.start - 45)}. Roteiro com ${stops.length} paradas e umas ${Math.round(stops.reduce((a, x) => a + (x.it.show ? 0 : x.wait), 0) / 60)} horas de fila prevista no total.</p><div class="act"><button class="pri" data-tab="roteiro">Ver o roteiro</button><button class="sec" data-do="demo">Ver como fica no dia</button></div>`;
       const list = lv ? E.RIDES.map(r => ({ r, w: waitNow(r) })).filter(x => !x.w.off && !tooShort(x.r)).sort((a, b) => a.w.w - b.w.w).slice(0, 5) : [];
-      return `<section class="hero" style="--art:url(${art(s?.it || E.SHOWS[1])})"><div class="wrap">${hero}</div></section><div class="wrap">
+      return `<section class="hero" style="--art:url(${art(s?.it.meal ? stops[1]?.it || E.RIDES[0] : s?.it || E.RIDES[0])})"><div class="wrap">${hero}</div></section><div class="wrap">
       ${lv && Date.now() - liveStamp > 20 * 60000 ? '<p class="note">As filas não atualizam há mais de 20 minutos. Os tempos abaixo são previsão.</p>' : ''}
       ${alts?.length ? `<h2>Se preferir outra</h2><div class="cards">${alts.slice(0, 5).map(a => `<button class="card" data-force="${a.it.id}"><img src="${art(a.it)}" alt=""><span class="pill">${a.it.show ? hm(a.stop.begin) : `${a.stop.wait} min`}</span><b>${esc(a.it.name)}</b><small>${a.extra ? `Soma ${a.extra} min ao seu dia` : 'Dá no mesmo para o seu dia'}</small></button>`).join('')}</div>` : ''}
-      ${st.force ? '<p style="margin-top:14px"><button data-do="unforce">Voltar para a sugestão do app</button></p>' : ''}
-      <h2>${lv ? 'Filas no mapa' : 'Fila média esperada'}</h2>${map()}<p class="soft">Minutos de espera. ${lv ? 'O anel marca sua próxima parada.' : 'O anel marca a primeira parada.'}</p>
+      ${ps.force ? '<p style="margin-top:14px"><button data-do="unforce">Voltar para a sugestão do app</button></p>' : ''}
+      ${early()}<p style="margin-top:18px"><button data-tab="mapa">Ver todas no mapa</button></p>
       ${list.length ? `<h2>Menores filas agora</h2>${list.map(x => rideRow(x.r)).join('')}` : ''}</div>`;
     },
     roteiro() {
@@ -153,26 +204,32 @@
     filas() {
       const { lv, ctx } = result, val = r => { const w = waitNow(r); return !w ? r.avg * ctx.crowd : w.off ? 9999 : w.w; };
       const dist = r => E.walk(ctx.pos, r), rs = [...E.RIDES].sort((a, b) => st.sort === 'perto' ? dist(a) - dist(b) : val(a) - val(b));
-      const nextShow = s => (ctx.showTimes?.[s.id] || s.times).filter(t => t >= (lv ? ctx.now : 0));
-      return `<div class="wrap"><h2>${lv ? 'Todas as filas agora' : 'Filas esperadas'}</h2>${lv ? '' : '<p class="soft">O parque está fechado. Estes são os tempos médios previstos para o dia escolhido.</p>'}
+      const nextShow = s => E.times(s, ctx).filter(t => t >= (lv ? ctx.now : 0));
+      return `<div class="wrap">${early()}<h2>${lv ? 'Todas as filas agora' : 'Filas esperadas'}</h2>${lv ? '' : `<p class="soft">${openNow() ? 'Para ver as filas ao vivo, escolha hoje em Roteiro.' : 'O parque está fechado.'} Estes são os tempos médios previstos para o dia escolhido.</p>`}
       <div class="seg"><button data-sort="fila" aria-pressed="${st.sort === 'fila'}">Menor fila</button><button data-sort="perto" aria-pressed="${st.sort === 'perto'}">Mais perto</button></div>${rs.map(rideRow).join('')}
-      <h2>Shows e encontros</h2>${ctx.showTimes ? '' : '<p class="soft">Horários de 25/12/2026, como referência. Os do dia aparecem quando o parque publica.</p>'}${E.SHOWS.map(s => { const n = nextShow(s); return `<button class="row" data-ride="${s.id}">${thumb(s)}<span><b>${esc(s.name)}</b><small>${n.length ? n.slice(1, 5).map(hm).join(', ') : 'Sem mais sessões hoje'}</small></span><span class="num">${n.length ? hm(n[0]) : '–'}</span></button>`; }).join('')}</div>`;
+      <h2>Shows e encontros</h2>${ctx.showTimes ? '' : '<p class="soft">Horários de 25/12/2026, só como referência. Os do dia aparecem quando o parque publica.</p>'}${E.SHOWS.map(s => { const n = nextShow(s); return `<button class="row" data-ride="${s.id}">${thumb(s)}<span><b>${esc(s.name)}</b><small>${n.length ? n.slice(1, 5).map(hm).join(', ') : ctx.showTimes ? 'Sem mais sessões hoje' : 'Horário ainda não publicado'}</small></span><span class="num">${n.length ? hm(n[0]) : '–'}</span></button>`; }).join('')}</div>`;
     },
     ajustes() {
       const chk = (k, t, s) => `<label class="set"><span>${t}<small>${s}</small></span><input type="checkbox" id="s-${k}" data-set="${k}" ${st[k] ? 'checked' : ''}></label>`;
-      const lastPos = E.byId[st.pos];
+      const lastPos = E.byId[ps.pos];
       return `<div class="wrap"><h2>Seu grupo</h2>
-      <label class="set"><span>Menor altura do grupo<small>Tira do roteiro o que essa pessoa não pode ir</small></span><select id="s-height" data-set="height">${[[0, '1,22 m ou mais'], [110, '1,02 a 1,21 m'], [95, '87 cm a 1,01 m'], [80, 'Até 86 cm']].map(([v, n]) => `<option value="${v}" ${st.height == v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      ${chk('early', 'Entrada antecipada', 'Para hóspedes dos hotéis da Universal com o benefício')}
+      <label class="set"><span>Menor altura do grupo, em cm<small>Tira do roteiro o que essa pessoa não pode ir. Vazio: todos têm 1,38 m ou mais</small></span><input type="number" id="s-height" data-set="height" inputmode="numeric" min="50" max="210" value="${st.height || ''}"></label>
+      ${chk('early', 'Entrada antecipada', 'Para hóspedes dos hotéis da Universal com o benefício. Nem todas as atrações abrem mais cedo')}
       ${chk('sr', 'Aceito fila individual', 'O grupo se separa e anda mais rápido. Usa o tempo quando o parque informa')}
-      ${chk('express', 'Tenho Express Pass', 'Usa o tempo da fila Express quando o parque informa')}
+      ${chk('express', 'Tenho fila expressa', 'Express Pass na Universal, Quick Queue no SeaWorld e no Busch Gardens. Usa o tempo quando o parque informa')}
       <label class="set"><span>Hora de comer<small>Reserva 45 minutos</small></span><input type="time" id="s-meal" data-set="meal" value="${esc(st.meal)}"></label>
       <h2>Onde você está</h2><p class="soft">${gps ? 'Usando o GPS do celular.' : lastPos ? `Contando a partir de ${esc(lastPos.short)}.` : 'Contando a partir da entrada.'}</p>
       <div class="act"><button data-do="gps">${gps ? 'Atualizar GPS' : 'Usar GPS'}</button></div>
       <h2>O que visitar</h2>${E.ITEMS.map(i => `<div class="item"><div class="head">${thumb(i)}<span><b>${esc(i.name)}</b><small>${i.min ? `altura mínima ${(i.min / 100).toFixed(2).replace('.', ',')} m` : ''}${tooShort(i) ? ', fora do roteiro' : ''}</small></span></div><div class="seg">${[[2, 'Imperdível'], [1, 'Quero ir'], [0, 'Pular']].map(([v, n]) => `<button data-pri="${i.id}:${v}" aria-pressed="${priOf(i) === v}">${n}</button>`).join('')}</div></div>`).join('')}
-      <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 e de dicas de guias do parque; é uma estimativa e se corrige com a fila real. As alturas podem mudar: confirme na placa da atração. Imagens: ilustrações feitas com IA, que não retratam o parque real. App pessoal, sem ligação com a Universal.</p></div>`;
+      <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 (<a href="https://queue-times.com">Queue-Times</a>) e é uma estimativa: se corrige com a fila real. As alturas podem mudar: confirme na placa da atração. Fotos do Wikimedia Commons, com autor e licença ao tocar na atração, recortadas e reduzidas. Onde não há foto livre, a imagem é uma ilustração feita com IA. App pessoal, sem ligação com os parques.</p></div>`;
     },
   };
+  // antes de abrir, algumas atrações já informam fila: mostra o número real, separado da previsão
+  function early() {
+    const t = now().min, o = today()?.open; if (demo || result.lv || !live || result.d !== now().date || !(t < o && t > o - 180) || Date.now() - liveStamp > 20 * 60000) return '';
+    const rs = E.RIDES.filter(r => live[r.id]?.status === 'OPERATING' && live[r.id].wait != null).sort((a, b) => live[a.id].wait - live[b.id].wait);
+    return rs.length ? `<h2>Já informando fila</h2><p class="soft">Tempos reais de agora, antes da abertura das ${hm(o)}.</p>${rs.map(r => `<button class="row" data-ride="${r.id}">${thumb(r)}<span><b>${esc(r.name)}</b><small>${E.LANDS[r.land].name}</small></span><span class="num ${cls(live[r.id].wait)}">${live[r.id].wait} <small>min</small></span></button>`).join('')}` : '';
+  }
   function rideRow(r) {
     const w = waitNow(r), b = best(r), d = doneToday().includes(r.id), v = w ? w.w : Math.round(r.avg * result.ctx.crowd);
     const l = result.ctx.live?.[r.id], sr = result.lv && l?.single != null && !w.off ? `, individual ${l.single} min` : '';
@@ -180,15 +237,17 @@
     return `<button class="row ${d ? 'done' : ''}" data-ride="${r.id}">${thumb(r)}<span><b>${esc(r.name)}</b><small>${E.LANDS[r.land].name}${trend(r)}${sr}${tip}${w?.est ? ', estimativa' : ''}</small></span><span class="num ${w?.off ? 'soft' : cls(v)}">${w?.off ? `<small>${w.off}</small>` : `${v} <small>min</small>`}</span></button>`;
   }
   function detail(id) {
-    const r = E.byId[id], d = doneToday().includes(id); pick = id; let body = '';
+    const r = E.byId[id], d = doneToday().includes(id); pick = id; let body = '', ph = photos(r);
+    const w = r.meal || r.show ? null : waitNow(r), tags = r.about ? `<p class="tags"><span>${esc(r.kind)}</span>${r.show ? '' : `<span>Emoção: ${['', 'leve', 'média', 'forte', 'radical'][r.thrill]}</span>`}${r.wet ? `<span>${r.wet > 1 ? 'Molha bastante' : 'Pode molhar'}</span>` : ''}</p><p>${esc(r.about)}</p>` : '';
+    const nowTxt = !w ? '' : w.off ? `<p class="big soft">${w.off === 'reforma' ? 'Em reforma' : w.off === 'parada' ? 'Parada agora' : 'Fechada agora'}${r.off ? `, volta prevista para ${esc(dayName(r.off))}` : ''}</p>` : `<p class="big ${cls(w.w)}">${w.w} min de fila ${w.est ? '(estimativa)' : 'agora'}</p>`;
     if (r.meal) body = '<p>Mude o horário em Ajustes.</p>';
-    else if (r.show) body = `<p>${E.LANDS[r.land].name}</p><p>Sessões: ${(result.ctx.showTimes?.[id] || r.times).map(hm).join(', ')}</p>`;
+    else if (r.show) body = `<p class="soft">${E.LANDS[r.land].name}</p>${tags}<p><b>Sessões:</b> ${E.times(r, result.ctx).map(hm).join(', ') || 'horário ainda não publicado'}</p>`;
     else {
       const f = E.forecast(r, result.ctx, result.lv ? result.ctx.now : 0), mx = Math.max(...f.map(x => x.w), 1), b = best(r);
-      body = `<p>${E.LANDS[r.land].name}. ${r.min ? `Altura mínima ${(r.min / 100).toFixed(2).replace('.', ',')} m.` : 'Sem altura mínima.'}${r.sr ? ' Costuma ter fila individual.' : ''}</p>${b ? `<p><b>Melhor hora: perto das ${hm(b.t)}, uns ${b.w} min.</b></p><p class="soft">Previsão por hora</p>` : ''}${f.map(x => `<div class="bar"><span>${hm(x.t)}</span><span class="${cls(x.w)}"><i style="width:${Math.max(2, x.w / mx * 100)}%"></i></span><span>${x.w} min</span></div>`).join('')}`;
+      body = `<p class="soft">${E.LANDS[r.land].name}</p>${nowTxt}${tags}<p class="soft">${r.min ? `Altura mínima ${(r.min / 100).toFixed(2).replace('.', ',')} m.` : 'Sem altura mínima informada.'}${r.max ? ` Máxima ${(r.max / 100).toFixed(2).replace('.', ',')} m.` : ''}${r.sr ? ' Costuma ter fila individual.' : ''}</p>${w?.off ? '' : b ? `<p><b>Melhor hora: ${b.now ? 'agora, não deve cair mais hoje' : `perto das ${hm(b.t)}, uns ${b.w} min`}.</b></p><p class="soft">Previsão por hora</p>` : ''}${f.map(x => `<div class="bar"><span>${hm(x.t)}</span><span class="${cls(x.w)}"><i style="width:${Math.max(2, x.w / mx * 100)}%"></i></span><span>${x.w} min</span></div>`).join('')}`;
     }
-    $('#dlg').innerHTML = `<img class="cover" src="${art(r)}" alt=""><h2>${esc(r.name)}</h2>${body}<div class="act" style="margin-top:18px">${d ? `<button class="pri" data-undo="${id}">Quero repetir</button>` : `${result.lv ? `<button class="pri" data-done="${id}">Já fui</button>` : ''}${r.meal ? '' : `<button data-force="${id}">${result.lv ? 'Ir agora' : 'Começar por aqui'}</button>`}`}<button data-do="close">Fechar</button></div>`;
-    if (!$('#dlg').open) $('#dlg').showModal();
+    $('#dlg').innerHTML = `${ph.length > 1 ? `<div class="gal">${ph.map(p => `<img src="img/f/${p.f}.jpg" alt="${esc(r.name)}">`).join('')}</div>` : `<img class="cover" src="${art(r)}" alt="">`}<h2>${esc(r.name)}</h2>${body}<div class="act" style="margin-top:18px">${d ? `<button class="pri" data-undo="${id}">Quero repetir</button>` : `${result.lv ? `<button class="pri" data-done="${id}">Já fui</button>` : ''}${r.meal ? '' : `<button data-force="${id}">${result.lv ? 'Ir agora' : 'Começar por aqui'}</button>`}`}<button data-do="close">Fechar</button></div>${ph.length ? `<p class="cred">${ph.map(credit).join('. ')}.</p>` : r.meal ? '' : '<p class="cred">Ilustração feita com IA.</p>'}`;
+    if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0;
   }
   function render() {
     document.body.dataset.tab = st.tab; renderTop(); if (!result) return; $('#view').innerHTML = views[st.tab]();
@@ -197,9 +256,9 @@
   let tt, undo; function toast(m, u) { undo = u; $('#toast').innerHTML = `<span>${esc(m)}</span>${u ? '<button data-do="undo">Desfazer</button>' : ''}`; $('#toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('#toast').classList.remove('on'), 6000); }
 
   // ---- ações
-  function markDone(id, on) { const d = visitDate(), a = doneToday().filter(x => x !== id); if (on) a.push(id); st.done[d] = a; if (st.force === id && on) st.force = null; }
+  function markDone(id, on) { const d = visitDate(), a = doneToday().filter(x => x !== id); if (on) a.push(id); ps.done[d] = a; if (ps.force === id && on) ps.force = null; }
   const acts = {
-    refresh, close() { }, demo() { location.search = '?demo=1'; }, exit() { location.href = location.pathname; }, undo() { undo?.(); $('#toast').classList.remove('on'); compute(); }, unforce() { st.force = null; st.prev = null; compute(); },
+    refresh, close() { }, demo() { location.search = '?demo=1'; }, exit() { location.href = location.pathname; }, undo() { undo?.(); $('#toast').classList.remove('on'); compute(); }, unforce() { ps.force = null; ps.prev = null; compute(); },
     gps() {
       if (!navigator.geolocation) return toast('Este navegador não tem GPS.');
       toast('Procurando você…');
@@ -213,21 +272,22 @@
     if (D.tab) { st.tab = D.tab; save(); render(); scrollTo(0, 0); }
     else if (D.do) acts[D.do]();
     else if (D.ride) detail(D.ride);
-    else if (D.done) { const id = D.done, old = [st.pos, gps, st.prev]; markDone(id, true); if (!E.byId[id].meal) { st.pos = id; gps = null; } compute(); scrollTo(0, 0); toast(`${E.byId[id].short}: feito.`, () => { markDone(id, false); [st.pos, gps, st.prev] = old; }); }
+    else if (D.done) { const id = D.done, old = [ps.pos, gps, ps.prev]; markDone(id, true); if (!E.byId[id].meal) { ps.pos = id; gps = null; } compute(); scrollTo(0, 0); toast(`${E.byId[id].short}: feito.`, () => { markDone(id, false); [ps.pos, gps, ps.prev] = old; }); }
     else if (D.undo) { markDone(D.undo, false); compute(); }
-    else if (D.snooze) { const id = D.snooze, prev = st.prev; st.snooze[id] = Date.now() + 45 * 60000; st.force = null; compute(); toast(`${E.byId[id].short} volta em 45 min.`, () => { delete st.snooze[id]; st.prev = prev; }); }
-    else if (D.force) { const id = D.force; st.force = id; delete st.snooze[id]; if (priOf(E.byId[id]) === 0) st.pri[id] = 1; compute(); scrollTo(0, 0); if (tooShort(E.byId[id])) toast('Alguém do grupo não tem a altura mínima.'); }
-    else if (D.date) { st.date = D.date; st.force = null; const x = $('.chips').scrollLeft; compute(); $('.chips').scrollLeft = x; }
-    else if (D.crowd) { st.crowd[visitDate()] = +D.crowd; compute(); }
+    else if (D.snooze) { const id = D.snooze, prev = ps.prev; ps.snooze[id] = Date.now() + 45 * 60000; ps.force = null; compute(); toast(`${E.byId[id].short} volta em 45 min.`, () => { delete ps.snooze[id]; ps.prev = prev; }); }
+    else if (D.force) { const id = D.force; ps.force = id; delete ps.snooze[id]; if (priOf(E.byId[id]) === 0) st.pri[id] = 1; compute(); scrollTo(0, 0); if (tooShort(E.byId[id])) toast('Alguém do grupo não tem a altura mínima.'); }
+    else if (D.date) { ps.date = D.date; ps.force = null; const x = $('.chips').scrollLeft; compute(); $('.chips').scrollLeft = x; }
+    else if (D.crowd) { ps.crowd[visitDate()] = +D.crowd; compute(); }
+    else if (D.map) { st.mapMode = D.map; save(); render(); }
     else if (D.sort) { st.sort = D.sort; save(); render(); }
     else if (D.pri) { const [i, v] = D.pri.split(':'); st.pri[i] = +v; compute(); }
   });
   document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('g[data-ride]')) { e.preventDefault(); detail(e.target.dataset.ride); } });
-  document.addEventListener('change', e => { const k = e.target.dataset.set; if (!k) return; st[k] = e.target.type === 'checkbox' ? e.target.checked : k === 'height' ? +e.target.value : e.target.value || '12:30'; st.prev = null; compute(); });
+  document.addEventListener('change', e => { if (e.target.id === 'park') { e.target.blur(); turn++; loading = 0; openPark(e.target.value); save(); compute(); scrollTo(0, 0); return refresh(); } const k = e.target.dataset.set; if (!k) return; st[k] = e.target.type === 'checkbox' ? e.target.checked : k === 'height' ? +e.target.value : e.target.value || '12:30'; ps.prev = null; compute(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - liveStamp > 60000) refresh(); });
   addEventListener('online', refresh);
   setInterval(() => { if (!document.hidden && !$('#dlg').open && !document.activeElement?.matches('input,select')) refresh(); }, 180000);
   setInterval(renderTop, 30000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
-  if (Object.keys(days).length) compute(); refresh();
+  openPark(st.park); if (Object.keys(days).length) compute(); refresh();
 }

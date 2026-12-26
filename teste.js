@@ -17,6 +17,36 @@ console.time('com alternativas'); const p = E.plan(items(1).filter(i => !i.meal)
 show('Ao vivo 13:20', p); console.log(p.alts.slice(0, 4).map(x => `${x.it.short} +${x.extra}`).join(', '));
 assert.equal(p.stops[0].it.id, M.id, 'deve aproveitar a queda da fila'); assert.notEqual(p.alts[0].it.id, MC.id);
 assert.equal(E.wait(M, 800, ctx), 15);
+// na entrada antecipada (9h) todas as atrações rodam: não pode segurar o visitante até as 10h
+const ep = { ...base, day: { open: 600, close: 1320, early: 540 }, start: 540, liveCrowd: 1 };
+assert(E.run([E.RIDES.find(r => r.short === 'Werewolf')], ep).stops[0].end < 600);
+const lunch = E.plan(items(1), { ...base, crowd: 1.45 }).stops.find(s => s.it.meal); // dia cheio não pode cortar o almoço
+assert(lunch && Math.abs(lunch.arrive - 750) <= 90, 'almoço perto da hora escolhida');
 const late = E.plan(items(1), { ...base, start: 1290 }); assert(late.missed.length > 0); 
 assert.equal(E.plan([], { ...base }).stops.length, 0);
 console.log('\nOK');
+// filas reais de 25/12/2026 às 10:47: nenhuma alternativa pode ser melhor que a sugestão
+const real = Object.fromEntries(Object.entries({ Ministry: 95, 'Mine-Cart': 80, Stardust: 10, 'Mario Kart': 150, Monsters: 15, Werewolf: 45, Hiccup: 15, Rally: 50, Yoshi: 45, 'Fyre Drill': 5, Carousel: 5, 'Bowser Jr.': 5, Toothless: 65 }).map(([k, wait]) => [E.RIDES.find(r => r.short === k).id, { status: 'OPERATING', wait }]));
+for (const age of [0, .25, 1, 3]) {
+  const x = E.plan(E.ITEMS.filter(i => i.pri).map(i => ({ ...i, p: i.pri })), { day: { open: 600, close: 1320, early: 540 }, start: 647, now: 647, pos: { land: 'celestial', at: [28.4396, -81.4466] }, meal: 750, crowd: 1.45, live: real, liveAt: 647 - age }, { alts: true });
+  assert(x.alts.every(q => q.p.cost >= x.cost), 'alternativa melhor que a sugestão');
+}
+console.log('Sugestão é a melhor opção encontrada: OK');
+// todos os parques: dados completos e roteiro que respeita os horários
+const ids = new Set();
+for (const k in E.PARKS) {
+  E.use(k); const P = E.PARK, all = [...E.RIDES, ...E.SHOWS];
+  for (const i of all) {
+    assert(!ids.has(i.id), 'id repetido ' + i.short); ids.add(i.id);
+    assert(i.about && i.kind && i.thrill && E.LANDS[i.land], `${k}: falta descrição ou área em ${i.short}`);
+    assert(E.meters(i.at, P.entrance) < 1200, `${k}: ${i.short} longe demais da entrada`);
+  }
+  assert.equal(new Set(all.map(i => i.short)).size, all.length, 'nome curto repetido em ' + k);
+  const c = { ...base, crowd: 1.45, day: { open: 540, close: 1320 }, start: 540, now: 540, pos: { land: P.first, at: P.entrance } }, its = E.ITEMS.filter(i => i.pri && !i.off && !(i.show && !i.times)).map(i => ({ ...i, p: i.pri }));
+  const lv = Object.fromEntries(E.RIDES.map(r => [r.id, { status: 'OPERATING', wait: r.avg }])), t0 = Date.now(), p = E.plan(its, { ...c, live: lv, liveAt: 540 }, { alts: true }), ms = Date.now() - t0;
+  show(`${P.name} (${ms} ms)`, p); assert(!p.missed.some(m => m.p === 2), 'imperdível fora do dia em ' + k); assert(p.alts.every(q => q.p.cost >= p.cost));
+  assert.equal(p.stops.filter(x => x.it.meal).length, 1);
+}
+// show que a fonte não lista no dia não pode usar o horário de referência
+E.use('sea'); assert.deepEqual(E.times(E.SHOWS[0], { showTimes: {} }), []); assert.equal(E.times(E.SHOWS[0], {}).length, 3);
+console.log('Cinco parques: OK');
