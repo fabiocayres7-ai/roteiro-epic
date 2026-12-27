@@ -123,3 +123,8 @@ dialog.full h2:not(:first-child){margin-top:24px}input[type=text]{background:var
 :root[data-eco]{--bg:#000;--card:#000;--field:#1a1a1a;--night:#000;--line:#3a3a3a;--ink:#f2f2f2;--soft:#b8b8b8;--sh:none}
 body[data-eco="1"] button[data-tab=mapa]{display:none!important}body[data-eco="1"] header{position:static;background:#000;padding-bottom:10px}
 body[data-eco="1"] .hero{padding:14px 0 20px;background:#000}body[data-eco="1"] .hero::before{display:none}body[data-eco="1"] .card .pill{position:static;align-self:flex-start;margin:12px 14px 0;background:var(--field)}
+
+/* previsão do tempo */
+.bara .ic{width:18px;height:18px;vertical-align:-3px;margin-right:6px}.row>.pic{height:56px}
+.wx{display:grid;grid-template-columns:50px 24px 1fr 40px 62px;gap:10px;align-items:center;min-height:44px;padding:4px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}.wx small{display:block;line-height:1.2}.wx>:last-child{text-align:right}.wx.on{background:var(--field);border-radius:10px;color:var(--link);font-weight:700}
+dialog .chips .ic{width:16px;height:16px;margin-left:6px;vertical-align:-2px}

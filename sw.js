@@ -1,6 +1,6 @@
 // O app abre direto do celular, sem esperar a rede (no parque o sinal aparece cheio e trava). As filas nunca vêm daqui.
 // Cada publicação muda V: os arquivos novos são baixados juntos, e só então substituem os antigos.
-const V = 'epic-8', PICS = 'epic-fotos', TILES = 'epic-mapa', SHELL = ['./', 'index.html', 'style.css', 'parks.js', 'fotos.js', 'lugares.js', 'comidas.js', 'lib/leaflet.js', 'lib/leaflet.css', 'engine.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', ...['magia', 'celestial', 'cometas', 'mina', 'pistas', 'castelo', 'lobo', 'berk'].map(n => `img/${n}.jpg`)];
+const V = 'epic-9', PICS = 'epic-fotos', TILES = 'epic-mapa', SHELL = ['./', 'index.html', 'style.css', 'parks.js', 'fotos.js', 'lugares.js', 'comidas.js', 'lib/leaflet.js', 'lib/leaflet.css', 'engine.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', ...['magia', 'celestial', 'cometas', 'mina', 'pistas', 'castelo', 'lobo', 'berk'].map(n => `img/${n}.jpg`)];
 addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('epic-') && x !== V && x !== PICS && x !== TILES).map(x => caches.delete(x)))).then(() => clients.claim())));
 addEventListener('fetch', e => {

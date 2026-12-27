@@ -142,7 +142,26 @@
     const out = []; for (let t = Math.ceil(Math.max(from, ctx.day.open) / 60) * 60; t < ctx.day.close; t += 60) out.push({ t, w: wait(r, t, ctx) });
     return out;
   }
-  const api = { PARKS, use, times, MEAL, walk, meters, typical, wait, plan, forecast, liveCrowd, run };
+  // ---- tempo (Open-Meteo). A chuva de cada linha é a da hora que termina nela: guarda na hora em que ela começa
+  function readWx(j) {
+    const h = j.hourly, out = {};
+    for (let i = 0; i < h.time.length - 1; i++) {
+      const [d, t] = h.time[i].split('T'), n = i + 1; if (h.temperature_2m[i] == null || h.precipitation_probability[n] == null) continue;
+      (out[d] ??= []).push({ t: +t.slice(0, 2) * 60, c: Math.round(h.temperature_2m[i]), p: h.precipitation_probability[n], mm: h.precipitation[n] || 0, k: h.weather_code[n], v: Math.round(h.wind_gusts_10m[n] || 0) });
+    }
+    return out;
+  }
+  // períodos com 30% ou mais de chance de chuva entre from e to
+  function rainSpans(hs, from, to) {
+    const out = [];
+    for (const h of hs || []) {
+      if (h.t + 60 <= from || h.t >= to || (h.p < 30 && h.mm < .5)) continue;
+      const l = out[out.length - 1], s = l && l.b === h.t ? l : (out.push({ a: h.t, b: h.t, p: 0, mm: 0, raio: false }), out[out.length - 1]);
+      s.b = h.t + 60; s.p = Math.max(s.p, h.p); s.mm += h.mm; s.raio ||= h.k >= 95;
+    }
+    return out;
+  }
+  const api = { PARKS, readWx, rainSpans, use, times, MEAL, walk, meters, typical, wait, plan, forecast, liveCrowd, run };
   use('epic');
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(this);

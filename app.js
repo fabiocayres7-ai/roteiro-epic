@@ -12,7 +12,7 @@
   if (!E.PARKS[st.park]) st.park = 'epic';
   const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
   if (!isObj(st.pri)) st.pri = {};
-  for (const k in st.parks) { const x = st.parks[k]; if (!isObj(x)) { delete st.parks[k]; continue; } for (const f of ['done', 'snooze', 'crowd', 'hist', 'days', 'shows', 'lastLive']) if (f in x && !isObj(x[f])) delete x[f]; }
+  for (const k in st.parks) { const x = st.parks[k]; if (!isObj(x)) { delete st.parks[k]; continue; } for (const f of ['done', 'snooze', 'crowd', 'hist', 'days', 'shows', 'lastLive', 'wx']) if (f in x && !isObj(x[f])) delete x[f]; }
   st.fix = (Array.isArray(st.fix) ? st.fix : []).filter(f => isObj(f) && E.PARKS[f.park] && f.a >= 0); if (!isObj(st.car)) st.car = null;
   let ps; // estado do parque aberto
   const save = () => { if (!demo) try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { } };
@@ -67,7 +67,7 @@
     liveStamp = Date.now();
   }
   async function refresh() {
-    if (loading) return; const me = loading = ++turn; err = ''; renderTop();
+    weather(); if (loading) return; const me = loading = ++turn; err = ''; renderTop();
     try {
       if (demo) demoLive();
       else {
@@ -86,6 +86,39 @@
       }
     } catch { if (me !== turn) return; err = 'Sem conexão com as filas ao vivo.'; }
     loading = 0; save(); compute();
+  }
+  // ---- previsão do tempo na entrada do parque. Vem à parte: se falhar, as filas continuam
+  let wxBusy = '';
+  async function weather() {
+    const id = st.park, me = ps; if (wxBusy === id || Date.now() - me.wx?.at < 30 * 60000) return;
+    if (demo) { me.wx = { at: Date.now(), d: { [now().date]: Array.from({ length: 24 }, (_, i) => ({ t: i * 60, c: 16 + Math.round(8 * Math.sin(Math.max(0, i - 6) / 5.5)), p: i > 14 && i < 17 ? 60 : 5, mm: i > 14 && i < 17 ? 1 : 0, k: i > 14 && i < 17 ? 95 : 2, v: 20 })) } }; return; }
+    wxBusy = id; const c = new AbortController(), t = setTimeout(() => c.abort(), 8000), [la, lo] = E.PARK.entrance;
+    try {
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_gusts_10m&timezone=America%2FNew_York&forecast_days=8`, { cache: 'no-store', signal: c.signal }); if (!r.ok) throw 0;
+      me.wx = { at: Date.now(), d: E.readWx(await r.json()) }; save(); if (me === ps && result && !$('#dlg').open && !document.activeElement?.matches('input,select')) render();
+    } catch { } finally { clearTimeout(t); if (wxBusy === id) wxBusy = ''; }
+  }
+  // previsão com mais de 12 horas não serve para avisar
+  const wxDay = d => Date.now() - ps.wx?.at < 12 * 3600000 && ps.wx.d?.[d] || null;
+  const wxHours = d => { const o = demo ? today() : days[d], a = o ? st.early && o.early || o.open : 540, b = o?.close || 1260; return [d === now().date ? Math.max(a, now().min) : a, b]; };
+  const rainOn = d => E.rainSpans(wxDay(d), ...wxHours(d));
+  const wxInfo = h => h.k >= 95 ? ['raio', 'Trovoada'] : h.p >= 30 || h.mm >= .5 ? ['chuva', 'Pode chover'] : h.k <= 1 ? [h.t >= 420 && h.t < 1080 ? 'sol' : 'lua', 'Céu limpo'] : h.k === 45 || h.k === 48 ? ['nuvem', 'Neblina'] : ['nuvem', h.k === 2 ? 'Algumas nuvens' : 'Nublado'];
+  const rainTxt = (s, d) => `${s.p >= 60 ? 'deve chover' : 'pode chover'} ${d === now().date && s.a <= now().min ? `agora, até as ${hm(s.b)}` : `das ${hm(s.a)} às ${hm(s.b)}`}${s.raio ? ', com raios' : ''} (${s.p}%)`;
+  const nextDay = d => new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+  const dayRef = d => d === now().date ? 'Hoje' : d === nextDay(now().date) ? 'Amanhã' : dayName(d);
+  // cartão do tempo: resumo do dia, toca para ver hora a hora
+  function wxCard(d) {
+    const l = wxDay(d); if (!l) return ''; const [a, b] = wxHours(d), h = l.filter(x => x.t + 60 > a && x.t < b), s = rainOn(d); if (!h.length) return '';
+    const c = h.map(x => x.c), top = s.length ? s.some(x => x.raio) ? 'raio' : 'chuva' : wxInfo(h[h.length >> 1])[0];
+    return `<button class="row" data-wx="${d}"><span class="pic">${ic(top)}</span><span><b>${dayRef(d)}, de ${Math.min(...c)}° a ${Math.max(...c)}°</b><small>${s.length ? s.map(x => rainTxt(x, d)).join('; ').replace(/^./, m => m.toUpperCase()) : `Sem previsão de chuva${d === now().date && a > (days[d]?.open || 0) ? ' até o parque fechar' : ' no horário do parque'}`}</small></span></button>`;
+  }
+  function wxOpen(d) {
+    const l = wxDay(d), ds = Object.keys(ps.wx?.d || {}).filter(x => x >= now().date).slice(0, 7), [a, b] = wxHours(d), h = (l || []).filter(x => x.t + 60 > a && x.t < b), s = rainOn(d), cov = E.RIDES.filter(i => i.indoor && priOf(i) > 0).map(i => i.short);
+    $('#dlg').className = ''; $('#dlg').innerHTML = `<h2>Tempo no ${esc(E.PARK.name)}</h2>${l ? `<div class="chips">${ds.map(x => `<button data-wxday="${x}" aria-pressed="${x === d}">${esc(dayRef(x))}${rainOn(x).length ? ic('chuva') : ''}</button>`).join('')}</div>
+    ${s.length ? `<p class="note"><b>${s.map(x => rainTxt(x, d)).join('; ').replace(/^./, m => m.toUpperCase())}.</b> Leve capa de chuva. Com raio por perto, os brinquedos ao ar livre param. ${cov.length ? `Cobertas para essa hora: ${esc(cov.join(', '))}.` : 'Este parque não tem brinquedo coberto confirmado: faça os ao ar livre antes.'}</p>` : '<p class="note">Sem previsão de chuva no horário do parque.</p>'}
+    ${h.map(x => { const [i, n] = wxInfo(x); return `<div class="wx ${x.p >= 30 || x.mm >= .5 ? 'on' : ''}"><b>${hm(x.t)}</b>${ic(i)}<span>${n}${x.v >= 40 ? `<small>Vento de até ${x.v} km/h</small>` : ''}</span><b>${x.c}°</b><span>${x.p}% <small>chuva</small></span></div>`; }).join('') || '<p>O horário do parque neste dia já passou.</p>'}` : '<p>Não consegui a previsão agora. Confira a internet e toque em Atualizar.</p>'}
+    <div class="act" style="margin-top:18px"><button data-do="close">Fechar</button></div>${l ? `<p class="cred">Previsão atualizada às ${hm(parkTime(new Date(ps.wx.at)).min)}. Muda durante o dia. Dados: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>.</p>` : ''}`;
+    if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0;
   }
   const today = () => (demo ? { open: 600, close: 1320, early: 540 } : days[now().date]);
   const openNow = () => { const d = today(), t = now().min; return !!d && t >= (st.early && d.early || d.open) && t < d.close; };
@@ -176,6 +209,8 @@
   function bars() {
     const { date, min: t } = now(), out = [], mine = st.fix.filter(f => f.date === date && t <= f.b).sort((a, b) => a.a - b.a), f = mine[0];
     if (f) out.push(`<button class="bara ${t >= f.a - 15 ? 'ja' : ''}" data-fix="${f.id}"><b>${esc(f.name)}</b> ${t < f.a ? `às ${hm(f.a)}, em ${left(f.a - t)}` : f.food ? `marcado para as ${hm(f.a)}` : `janela aberta até ${hm(f.b)}, faltam ${left(f.b - t)}`}${mine.length > 1 ? ` <i>+${mine.length - 1}</i>` : ''}</button>`);
+    // chuva no dia escolhido; de tarde em diante, também a de amanhã
+    if (Object.keys(days).length || demo) { const v = visitDate(), w = [v, ...(v === date && t >= 900 ? [nextDay(v)] : [])].find(x => rainOn(x).length), s = w && rainOn(w)[0]; if (s) out.push(`<button class="bara ${w === date && s.a <= t + 60 ? 'ja' : ''}" data-wx="${w}">${ic(s.raio ? 'raio' : 'chuva')}<b>${esc(dayRef(w))}</b> ${rainTxt(s, w)}</button>`); }
     if (openNow()) {
       const n = nightShow(t), c = today().close - t;
       if (n) out.push(`<button class="bara ja" data-ride="${n.s.id}"><b>${esc(n.s.short)}</b> às ${hm(n.t)}, em ${left(n.t - t)}. Hora de pegar lugar</button>`);
@@ -205,6 +240,7 @@
     return layouts[st.park] = { n, W, H };
   }
   const ICON = {
+    sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', lua: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>', nuvem: '<path d="M7 18a4.5 4.5 0 0 1 0-9 5.5 5.5 0 0 1 10.6 1.2A4 4 0 0 1 17 18z"/>', raio: '<path d="M7 14a4 4 0 0 1 0-8 5 5 0 0 1 9.6 1A3.5 3.5 0 0 1 17 14M13 11l-3 5h4l-3 5"/>',
     busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', comida: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 1-4 4-4 7 0 2 1 3 4 3"/>', wc: '<circle cx="7" cy="4.5" r="1.8"/><circle cx="17" cy="4.5" r="1.8"/><path d="M7 9v11M4.5 9h5M12 3v18M17 9l-3 7h6zM17 16v4"/>', loja: '<path d="M5 8h14l1 12H4zM9 8a3 3 0 0 1 6 0"/>',
     chuva: '<path d="M7 15a4 4 0 0 1 0-8 5 5 0 0 1 9.6 1A3.5 3.5 0 0 1 17 15M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>', gps: '<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>', esquema: '<circle cx="6" cy="7" r="3"/><circle cx="17" cy="6" r="3"/><circle cx="12" cy="17" r="3"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/>', carro: '<path d="M4 16v-4l2-6h12l2 6v4zM4 12h16M6 16v3M18 16v3"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
@@ -321,6 +357,7 @@
     };
     return `<svg class="map" viewBox="0 0 ${W} ${H}" role="group" aria-label="Mapa das filas">${zones}${n.map(pin).join('')}</svg><p class="lands">${lk.filter(l => n.some(a => a.i.land === l)).map(l => `<span style="--h:${hue(l)}">${E.LANDS[l].name}</span>`).join('')}</p>`;
   }
+  const wxChip = d => { const l = wxDay(d), t = d === now().date ? now().min : 840, h = l?.find(x => x.t <= t && t < x.t + 60); return h ? `<button data-wx="${d}" aria-label="Previsão do tempo">${ic(wxInfo(h)[0])}${h.c}°</button>` : ''; };
   const views = {
     mapa() {
       const { stops, lv, d, ctx, shut } = result, s = stops[0];
@@ -328,11 +365,11 @@
       const rain = raining(), quick = `<div class="act quick">${lv ? `<button data-do="rain" aria-pressed="${rain}">${rain ? 'Desligar modo chuva' : 'Modo chuva'}</button>` : ''}<button data-do="wc">Banheiro perto</button><button data-do="comidas">O que provar</button><button data-do="car">Meu carro</button></div>${rain ? `<p class="note">Só atrações cobertas até as ${hm(ctx.now + (st.rain - Date.now()) / 60000)}. ${E.ITEMS.some(i => i.indoor) ? 'As ao ar livre estão apagadas no mapa.' : 'Neste parque não há atração coberta confirmada: espere numa loja ou restaurante.'}</p>` : ''}`;
       if (realMap()) {
         const chip = (at, on, i, n) => `<button ${at} aria-pressed="${on}">${i ? ic(i) : ''}${n}</button>`, h = st.mapMode === 'hora';
-        return `<div class="mapa"><div id="mapslot"></div><div class="mtop"><button class="busca" data-do="search">${ic('busca')}<span>Atração, comida, banheiro</span></button><div class="chips">${chip('data-map="fila"', !h, '', lv ? 'Fila agora' : 'Fila esperada')}${chip('data-map="hora"', h, '', 'Melhor hora')}${chip('data-layer="c"', layer === 'c', 'comida', 'Comida')}${chip('data-layer="b"', layer === 'b', 'wc', 'Banheiros')}${lv ? chip('data-do="rain"', rain, 'chuva', 'Chuva') : ''}</div></div>
+        return `<div class="mapa"><div id="mapslot"></div><div class="mtop"><button class="busca" data-do="search">${ic('busca')}<span>Atração, comida, banheiro</span></button><div class="chips">${wxChip(d)}${chip('data-map="fila"', !h, '', lv ? 'Fila agora' : 'Fila esperada')}${chip('data-map="hora"', h, '', 'Melhor hora')}${chip('data-layer="c"', layer === 'c', 'comida', 'Comida')}${chip('data-layer="b"', layer === 'b', 'wc', 'Banheiros')}${lv ? chip('data-do="rain"', rain, 'chuva', 'Chuva') : ''}</div></div>
         <div class="mside"><button data-do="car" aria-label="Onde deixei o carro">${ic('carro')}</button><button data-do="gps" aria-label="Onde estou">${ic('gps')}</button><button data-do="esquema" aria-label="Ver como esquema">${ic('esquema')}</button><button data-do="legenda" aria-label="Legenda">${ic('info')}</button></div>
         <div class="mbot">${focus ? `<div class="next place"><span class="pic">${ic(TIPO[focus.t][0])}</span><span><b>${esc(focus.name)}</b><small>${mins(focus.at)} min a pé, contando ${gps ? 'do GPS' : result.ctx.pos === ENTRANCE ? 'da entrada' : 'da última atração'}</small><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${focus.at.join(',')}">Abrir caminho</a></span><button data-do="unfocus" aria-label="Fechar">${ic('x')}</button></div>` : layer === 'c' ? `<button class="next" data-do="comidas"><span class="pic">${ic('comida')}</span><span><b>O que vale provar aqui</b><small>Lanches e pratos famosos, por área</small></span></button>` : next}</div></div>`;
       }
-      return `<div class="wrap">${next}${quick}<p style="margin:12px 0 0"><button data-do="esquema">Voltar ao mapa real</button></p><div class="seg" style="margin-top:14px">${[['fila', lv ? 'Fila agora' : 'Fila esperada'], ['hora', 'Melhor hora']].map(([v, n]) => `<button data-map="${v}" aria-pressed="${st.mapMode === v}">${n}</button>`).join('')}</div>
+      return `<div class="wrap">${next}${wxCard(d)}${quick}<p style="margin:12px 0 0"><button data-do="esquema">Voltar ao mapa real</button></p><div class="seg" style="margin-top:14px">${[['fila', lv ? 'Fila agora' : 'Fila esperada'], ['hora', 'Melhor hora']].map(([v, n]) => `<button data-map="${v}" aria-pressed="${st.mapMode === v}">${n}</button>`).join('')}</div>
       ${map()}<p class="soft">${st.mapMode === 'hora' ? 'Hora prevista de menor fila até o parque fechar; “Já” quer dizer que agora é o melhor momento. A cor mostra o tamanho dela.' : lv ? 'Minutos de espera ao vivo; com ~ é estimativa, porque o parque não informou. ▲ subindo, ▼ caindo.' : 'Parque fechado: média esperada para o dia.'} Roxo é a próxima sessão de show. O anel marca sua próxima parada. Toque para ver foto e descrição.</p>
       ${shut.length ? `<p class="note">Fechadas, fora do roteiro: ${shut.map(i => esc(i.short)).join(', ')}. ${lv ? 'Se abrirem, voltam sozinhas.' : ''}</p>` : ''}</div>`;
     },
@@ -346,6 +383,7 @@
       return `<section class="hero" style="--art:${st.eco ? 'none' : `url(${art(s?.it.meal ? stops[1]?.it || E.RIDES[0] : s?.it || E.RIDES[0])})`}"><div class="wrap">${hero}</div></section><div class="wrap">
       ${lv && Date.now() - liveStamp > 20 * 60000 ? '<p class="note">As filas não atualizam há mais de 20 minutos. Os tempos abaixo são previsão.</p>' : ''}
       ${lastCall()}
+      ${wxCard(d) && `<h2>Tempo</h2>${wxCard(d)}`}
       ${others.length ? `<h2>Se preferir outra</h2><div class="cards">${others.slice(0, 5).map(a => `<button class="card" data-force="${a.it.id}">${st.eco ? '' : `<img src="${art(a.it)}" alt="">`}<span class="pill">${a.it.show ? hm(a.stop.begin) : `${a.stop.wait} min`}</span><b>${esc(a.it.name)}</b><small>${a.extra ? `Soma ${a.extra} min ao seu dia` : 'Dá no mesmo para o seu dia'}</small></button>`).join('')}</div>` : ''}
       ${ps.force ? '<p style="margin-top:14px"><button data-do="unforce">Voltar para a sugestão do app</button></p>' : ''}
       ${early()}<p style="margin-top:18px"><button data-tab="mapa">Ver todas no mapa</button></p>
@@ -353,13 +391,14 @@
     },
     roteiro() {
       const { stops, missed, lv, ctx, d } = result, ds = Object.keys(days).filter(x => x > now().date || (x === now().date && now().min < days[x].close)).sort().slice(0, 45), c = crowdOf(d);
-      const dn = doneToday();
+      const dn = doneToday(), rs = rainOn(d), wetStop = s => { const r = rs.find(x => s.arrive < x.b && s.end > x.a); return r ? `<small class="nv hi">Ao ar livre, com ${r.p}% de chance de chuva</small>` : ''; };
       return `<div class="wrap"><h2>${lv ? 'Seu dia a partir de agora' : 'Roteiro para ' + esc(dayName(d))}</h2>
       ${demo ? '' : `<div class="chips">${ds.map(x => `<button data-date="${x}" aria-pressed="${x === d}">${esc(dayName(x))}</button>`).join('')}</div>`}
       ${lv ? '' : `<p class="soft">Quanto você espera de lotação?</p><div class="seg">${[[.75, 'Tranquilo'], [1, 'Normal'], [1.45, 'Cheio']].map(([v, n]) => `<button data-crowd="${v}" aria-pressed="${c === v}">${n}</button>`).join('')}</div>`}
       <p style="margin-top:14px">${lv ? 'O roteiro se refaz sozinho quando as filas mudam. Já conta 5 min de folga depois de cada parada.' : `Parque das ${hm(ctx.day.open)} às ${hm(ctx.day.close)}${ctx.day.early ? `, entrada antecipada às ${hm(ctx.day.early)}` : ''}. Tempos previstos; no dia o app troca pelos reais.`}</p>
+      ${wxCard(d)}
       <div class="act" style="margin:14px 0"><button data-fix="novo">Anotar horário marcado</button></div>
-      <ol class="plan">${stops.map(s => `<li ${s.it.show ? 'class="fix"' : ''}><time>${hm(s.arrive)}</time><button class="row" ${s.it.fix ? `data-fix="${s.it.fix}"` : `data-ride="${s.it.id}"`}>${thumb(s.it)}<span><b>${esc(s.it.name)}</b><small>${s.it.anywhere ? `Horário marcado${ate(s.it)}` : s.it.meal ? 'Onde você estiver' : `${E.LANDS[s.it.land].name}, ${s.walk} min a pé${s.it.show ? s.it.fix ? `. Horário marcado${ate(s.it)}` : '. Horário fixo' : ''}`}</small></span><span class="num ${s.it.meal || s.it.show ? '' : cls(s.wait)}">${stopNum(s)}</span></button></li>`).join('') || '<li><span></span><p>Nada pendente.</p></li>'}</ol>
+      <ol class="plan">${stops.map(s => `<li ${s.it.show ? 'class="fix"' : ''}><time>${hm(s.arrive)}</time><button class="row" ${s.it.fix ? `data-fix="${s.it.fix}"` : `data-ride="${s.it.id}"`}>${thumb(s.it)}<span><b>${esc(s.it.name)}</b><small>${s.it.anywhere ? `Horário marcado${ate(s.it)}` : s.it.meal ? 'Onde você estiver' : `${E.LANDS[s.it.land].name}, ${s.walk} min a pé${s.it.show ? s.it.fix ? `. Horário marcado${ate(s.it)}` : '. Horário fixo' : ''}`}</small>${s.it.meal || s.it.indoor || s.it.anywhere ? '' : wetStop(s)}</span><span class="num ${s.it.meal || s.it.show ? '' : cls(s.wait)}">${stopNum(s)}</span></button></li>`).join('') || '<li><span></span><p>Nada pendente.</p></li>'}</ol>
       ${stops.length ? `<p class="soft">Termina por volta das ${hm(result.end)}.</p>` : ''}
       ${missed.length ? `<p class="note">Não coube no dia: ${missed.map(m => esc(m.short)).join(', ')}. Tire algo em Ajustes para abrir espaço.</p>` : ''}
       ${dn.length ? `<h2>Já feito</h2>${dn.map(id => `<button class="row done" data-undo="${id}">${thumb(E.byId[id])}<span><b>${esc(E.byId[id].name)}</b><small>Toque para devolver ao roteiro</small></span></button>`).join('')}` : ''}</div>`;
@@ -392,7 +431,7 @@
       <h2>Passar para outro celular</h2><p class="soft">Copia suas escolhas e o que já fez em todos os parques. Não inclui sua localização.</p><div class="act"><button data-do="share">Enviar meu plano</button><button data-do="paste">Colar plano recebido</button></div>
       <h2>Se algo travar</h2><div class="act"><button data-do="reset">Recomeçar o dia neste parque</button><button data-do="reload">Baixar o app de novo</button></div>
       <h2>O que visitar</h2>${E.ITEMS.map(i => `<div class="item"><div class="head">${thumb(i)}<span><b>${esc(i.name)}</b><small>${i.min ? `altura mínima ${(i.min / 100).toFixed(2).replace('.', ',')} m` : ''}${tooShort(i) ? ', fora do roteiro' : ''}</small></span></div><div class="seg">${[[2, 'Imperdível'], [1, 'Quero ir'], [0, 'Pular']].map(([v, n]) => `<button data-pri="${i.id}:${v}" aria-pressed="${priOf(i) === v}">${n}</button>`).join('')}</div></div>`).join('')}
-      <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 (<a href="https://queue-times.com">Queue-Times</a>) e é uma estimativa: se corrige com a fila real. Pratos para provar: páginas dos parques e guias, conferidos em dezembro de 2026. Mapa, comida, lojas e banheiros: © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Lockers: regras de 2026, que podem mudar; confira na entrada da atração. As alturas podem mudar: confirme na placa da atração. Fotos do Wikimedia Commons, com autor e licença ao tocar na atração, recortadas e reduzidas. Onde não há foto livre, a imagem é uma ilustração feita com IA. App pessoal, sem ligação com os parques.</p></div>`;
+      <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 (<a href="https://queue-times.com">Queue-Times</a>) e é uma estimativa: se corrige com a fila real. Previsão do tempo: <a href="https://open-meteo.com/">Open-Meteo.com</a>. Pratos para provar: páginas dos parques e guias, conferidos em dezembro de 2026. Mapa, comida, lojas e banheiros: © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Lockers: regras de 2026, que podem mudar; confira na entrada da atração. As alturas podem mudar: confirme na placa da atração. Fotos do Wikimedia Commons, com autor e licença ao tocar na atração, recortadas e reduzidas. Onde não há foto livre, a imagem é uma ilustração feita com IA. App pessoal, sem ligação com os parques.</p></div>`;
     },
   };
   // antes de abrir, algumas atrações já informam fila: mostra o número real, separado da previsão
@@ -550,6 +589,7 @@
     else if (D.place) goPlace(JSON.parse(D.place));
     else if (D.find) { if (D.park) { turn++; loading = 0; openPark(D.park); save(); compute(); refresh(); } focus = null; layer = ''; render(); if (st.tab === 'mapa' && realMap()) L_.setView(E.byId[D.find].at, Math.max(17.5, L_.getZoom()), { animate: false }); detail(D.find); }
     else if (D.layer) { layer = layer === D.layer ? '' : D.layer; focus = null; const x = $('.mtop .chips').scrollLeft; render(); $('.mtop .chips').scrollLeft = x; }
+    else if (D.wx || D.wxday) wxOpen(D.wx || D.wxday);
     else if (D.fix) editFix(D.fix, D.ref);
     else if ('savefix' in D) saveFix(D.savefix, D.day);
     else if (D.delfix) toast('Horário apagado.', delFix(D.delfix));

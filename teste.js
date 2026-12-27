@@ -55,3 +55,7 @@ for (const k in E.PARKS) { E.use(k); assert(E.PARK.wc.length >= 5 && E.PARK.wc.e
 E.use('ioa'); assert.equal(E.RIDES.find(r => r.short === 'Hulk').bag, 2); assert(E.RIDES.find(r => r.short === 'Homem-Aranha').indoor && !E.RIDES.find(r => r.short === 'Hulk').indoor);
 E.use('usf'); const fol = E.run(E.RIDES.slice(0, 2), { ...base, day: { open: 540, close: 1260 }, liveCrowd: 1, pos: { land: 'minion', at: E.PARK.entrance } }).stops; assert.equal(fol[1].arrive, fol[0].end + 5 + fol[1].walk, 'folga entre atrações');
 console.log('Chuva, lockers, banheiros e folga: OK');
+// previsão do tempo: a chance das 18:00 na fonte é a da hora que começa às 17:00
+const H = [15, 16, 17, 18, 19], wx = E.readWx({ hourly: { time: H.map(h => `2026-12-27T${h}:00`), temperature_2m: [23, 23, 21, 20, 16], precipitation_probability: [1, 1, 16, 40, 10], precipitation: [0, 0, 0, 0, 0], weather_code: [1, 3, 3, 95, 3], wind_gusts_10m: [20, 20, 30, 34, 45] } })['2026-12-27'];
+assert.deepEqual(E.rainSpans(wx, 540, 1320), [{ a: 1020, b: 1080, p: 40, mm: 0, raio: true }]); assert.deepEqual(E.rainSpans(wx, 1080, 1320), []); assert.deepEqual(E.rainSpans(null, 0, 1440), []);
+console.log('Previsão do tempo: OK');
