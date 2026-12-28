@@ -59,3 +59,11 @@ console.log('Chuva, lockers, banheiros e folga: OK');
 const H = [15, 16, 17, 18, 19], wx = E.readWx({ hourly: { time: H.map(h => `2026-12-27T${h}:00`), temperature_2m: [23, 23, 21, 20, 16], precipitation_probability: [1, 1, 16, 40, 10], precipitation: [0, 0, 0, 0, 0], weather_code: [1, 3, 3, 95, 3], wind_gusts_10m: [20, 20, 30, 34, 45] } })['2026-12-27'];
 assert.deepEqual(E.rainSpans(wx, 540, 1320), [{ a: 1020, b: 1080, p: 40, mm: 0, raio: true }]); assert.deepEqual(E.rainSpans(wx, 1080, 1320), []); assert.deepEqual(E.rainSpans(null, 0, 1440), []);
 console.log('Previsão do tempo: OK');
+// caminhos: rota entre todas as atrações, sem volta absurda; códigos sem repetição
+const R = require('./rota.js');
+for (const k in E.PARKS) {
+  E.use(k); const all = [{ short: 'entrada', at: E.PARK.entrance }, ...E.RIDES, ...E.SHOWS], none = new Set; assert.equal(new Set(all.map(i => i.id)).size, all.length); assert.equal(new Set(all.map(i => i.short)).size, all.length, 'nome curto repetido em ' + k);
+  for (const i of all.slice(1)) { const r = R.route(k, E.PARK.entrance, i.at); if (!r || r.off > 60) { none.add(i.short); continue; } assert(r.m >= E.meters(E.PARK.entrance, i.at) - r.off - r.start - 5, i.short); const s = R.steps(r, []); assert(s.turns.every((t, j) => t.d <= r.m && (!j || t.d > s.turns[j - 1].d))); assert(Math.abs(R.progress(r, r.line[r.line.length - 1]).d - r.m) < 3 || r.m < 5); }
+  assert(none.size <= 2, k + ' sem caminho: ' + [...none]); if (none.size) console.log('  sem caminho em', k + ':', [...none].join(', '));
+}
+console.log('Caminhos: OK');

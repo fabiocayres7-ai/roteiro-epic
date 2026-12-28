@@ -30,7 +30,7 @@
     st.park = id; E.use(id); ps = demo ? { done: {}, snooze: {}, crowd: {}, hist: {} } : st.parks[id] = Object.assign({ done: {}, snooze: {}, crowd: {}, hist: {} }, st.parks[id]);
     ENTRANCE = { land: E.PARK.first, at: E.PARK.entrance }; days = ps.days || {}; shows = ps.shows || {}; live = null; liveStamp = 0; gps = null; result = null; err = '';
     if (ps.lastLive) ({ live, stamp: liveStamp } = ps.lastLive);
-    focus = null; layer = '';
+    focus = null; layer = ''; stopRota();
   }
   function readSchedule(s) {
     const out = {};
@@ -129,7 +129,8 @@
   };
   const isLive = () => openNow() && visitDate() === now().date;
   const doneToday = () => ps.done[visitDate()] || [];
-  const priOf = i => st.pri[i.id] ?? i.pri, tooShort = i => st.height && (i.min && st.height < i.min || i.max && st.height > i.max);
+  const vis = i => st.kids ? !!i.kid : !i.extra; // modo Crianças: só o infantil; fora dele, sem os lugares extras
+  const priOf = i => st.pri[i.id] ?? (st.kids && i.kid && !i.show ? Math.max(1, i.pri) : i.pri), tooShort = i => st.height && (i.min && st.height < i.min || i.max && st.height > i.max);
   const crowdOf = d => ps.crowd[d] ?? (isBusy(d) ? 1.45 : 1);
 
   function context(d) {
@@ -141,7 +142,7 @@
   }
   function nearest(p) { const best = E.RIDES.reduce((a, r) => E.meters(p, r.at) < E.meters(p, a.at) ? r : a); return { land: best.land, at: p }; }
   // fechada de vez no dia, em reforma, ou que a fonte deixou de informar: não entra no roteiro
-  const shut = (i, d, lv) => (i.off && d < i.off && !(d < i.from)) || (lv && live && !i.meal && !i.show && !demo && (!live[i.id] || live[i.id].status === 'REFURBISHMENT' || (live[i.id].status === 'CLOSED' && now().min > days[d].open + 45)));
+  const shut = (i, d, lv) => (i.off && d < i.off && !(d < i.from)) || (lv && live && !i.meal && !i.show && !i.play && !demo && (!live[i.id] || live[i.id].status === 'REFURBISHMENT' || (live[i.id].status === 'CLOSED' && now().min > days[d].open + 45)));
   const raining = () => st.rain > Date.now() && isLive();
   const ate = i => i.b - i.a >= 30 ? `, até ${hm(i.b)}` : '';
   const withFix = (items, ctx) => { if (ctx.showTimes) { ctx.showTimes = { ...ctx.showTimes }; for (const i of items) if (i.fix) ctx.showTimes[i.id] = i.times; } return ctx; };
@@ -153,7 +154,7 @@
   }
   function compute() {
     const d = visitDate(), ctx = context(d), dn = doneToday(), lv = isLive();
-    const pool = E.ITEMS.filter(i => !dn.includes(i.id) && priOf(i) > 0 && !tooShort(i) && !shut(i, d, lv && ctx.live) && !(i.show && !E.times(i, ctx).length) && !(raining() && !i.meal && !i.indoor) && !(i.meal && ctx.start > ctx.meal + 120)).map(i => ({ ...i, p: priOf(i) }));
+    const pool = E.ITEMS.filter(i => (i.meal || vis(i)) && !dn.includes(i.id) && priOf(i) > 0 && !tooShort(i) && !shut(i, d, lv && ctx.live) && !(i.show && !E.times(i, ctx).length) && !(raining() && !i.meal && !i.indoor) && !(i.meal && ctx.start > ctx.meal + 120)).map(i => ({ ...i, p: priOf(i) }));
     for (const f of fixes(d)) {
       const k = pool.findIndex(i => i.id === f.ref); if (k >= 0) pool.splice(k, 1); // já tem hora marcada: não entra duas vezes
       const m = pool.findIndex(i => i.meal); if (m >= 0 && f.food && Math.abs(f.a - ctx.meal) <= 150) pool.splice(m, 1);
@@ -161,7 +162,7 @@
     }
     const items = lv ? pool.filter(i => !(ps.snooze[i.id] > Date.now())) : pool;
     if (ps.force && !items.some(i => i.id === ps.force)) ps.force = null;
-    result = { ...E.plan(items, withFix(items, ctx), { alts: lv, prev: ps.prev, force: ps.force }), ctx, d, lv, all: pool.length, shut: E.RIDES.filter(i => priOf(i) > 0 && !dn.includes(i.id) && shut(i, d, lv && ctx.live)), snoozed: pool.length - items.length };
+    result = { ...E.plan(items, withFix(items, ctx), { alts: lv, prev: ps.prev, force: ps.force }), ctx, d, lv, all: pool.length, shut: E.RIDES.filter(i => vis(i) && priOf(i) > 0 && !dn.includes(i.id) && shut(i, d, lv && ctx.live)), snoozed: pool.length - items.length };
     ps.prev = lv ? result.stops[0]?.it.id : null; save(); render();
   }
 
@@ -169,12 +170,13 @@
   const ART = { 'Mine-Cart': 'mina', 'Werewolf': 'lobo' }, LAND_ART = { celestial: 'celestial', nintendo: 'pistas', dark: 'castelo', berk: 'berk', potter: 'magia' };
   const photos = i => (root.FOTOS || {})[i.ref || i.id] || [];
   const art = i => photos(i)[0] ? `img/f/${photos(i)[0].f}.jpg` : `img/${st.park === 'epic' ? ART[i.short] || LAND_ART[i.land] || 'celestial' : E.PARK.art}.jpg`;
-  const thumb = i => st.eco ? '' : `<img class="th" src="${art(i).replace('img/f/', 'img/f/s/')}" alt="" width="84" height="68" loading="lazy">`;
+  const thumb = i => st.eco ? '' : i.extra && !photos(i)[0] ? `<span class="pic">${ic('crianca')}</span>` : `<img class="th" src="${art(i).replace('img/f/', 'img/f/s/')}" alt="" width="84" height="68" loading="lazy">`;
   const credit = p => `${p.area ? 'Foto do lugar, não da atração' : 'Foto'}: ${esc(p.by)}, <a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.lic)}</a>`;
 
   // ---- telas
   const cls = w => w == null ? 'soft' : w <= 20 ? 'lo' : w <= 45 ? 'mid' : 'hi';
-  const waitNow = r => { const c = result.ctx, l = c.live?.[r.id]; if (r.off && result.d < r.off && !(result.d < r.from)) return { off: 'reforma' }; if (!result.lv) return null; if (c.live && !l && !demo) return { off: 'fechada' }; if (l && l.status !== 'OPERATING') return { off: l.status === 'DOWN' ? 'parada' : l.status === 'REFURBISHMENT' ? 'reforma' : 'fechada' }; return { w: Math.max(0, E.wait(r, c.now, c)), est: !l || l.wait == null }; };
+  const waitNow = r => { const c = result.ctx, l = c.live?.[r.id]; if (r.off && result.d < r.off && !(result.d < r.from)) return { off: 'reforma' }; if (!result.lv) return null; if (i_free(r, l)) return { w: r.play ? 0 : 5, est: true, free: r.play ? 'livre' : 'aberto' }; if (c.live && !l && !demo) return { off: 'fechada' }; if (l && l.status !== 'OPERATING') return { off: l.status === 'DOWN' ? 'parada' : l.status === 'REFURBISHMENT' ? 'reforma' : 'fechada' }; return { w: Math.max(0, E.wait(r, c.now, c)), est: !l || l.wait == null }; };
+  const i_free = (r, l) => r.play || (r.nw && (demo || (l?.status === 'OPERATING' && l.wait == null)));
   const delta = r => { const h = ps.hist.date === now().date && ps.hist.w[r.id]; if (!h || h.length < 2) return 0; const l = h[h.length - 1], o = [...h].reverse().find(x => l[0] - x[0] >= 20); return o ? l[1] - o[1] : 0; };
   const trend = r => { const d = delta(r); return d <= -10 ? `, caiu ${-d} min` : d >= 10 ? `, subiu ${d} min` : ''; };
   // a fila de agora contra a normal da mesma atração nesta hora, com a lotação do dia
@@ -192,6 +194,7 @@
     if (r.fix) return 'É o seu horário marcado. O roteiro já conta com ele.';
     if (r.show) return `Próxima sessão às ${hm(s.begin)}. Chegue uns 10 minutos antes.`;
     if (ps.force === r.id) out.push('Você escolheu começar por aqui.');
+    if (freeOf(r)) { if (s.walk <= 3) out.push('Fica pertinho de você.'); return out.join(' ') || esc(r.about); }
     const later = E.wait(r, Math.min(s.arrive + 90, c.day.close - 30), c), typ = Math.round(r.avg * c.crowd);
     if (s.wait <= typ * .7) out.push(`Fila de ${s.wait} min, bem abaixo dos ${typ} min esperados para o dia.`);
     if (later >= s.wait + 10) out.push(`Em 1h30 deve subir para uns ${later} min.`);
@@ -220,12 +223,13 @@
   }
   // fogos e shows da noite que começam nos próximos 45 minutos
   const nightShow = t => E.SHOWS.filter(s => /noturno|fogos/i.test(s.kind) && priOf(s) > 0 && !doneToday().includes(s.id)).flatMap(s => (shows[now().date]?.[s.id] || (demo && s.times) || []).map(x => ({ s, t: x }))).filter(x => x.t > t && x.t - t <= 45).sort((a, b) => priOf(b.s) - priOf(a.s) || a.t - b.t)[0];
-  const stopNum = s => s.it.meal ? `${s.it.dur} <small>min</small>` : s.it.show ? hm(s.it.a ?? s.begin) : `${s.wait} <small>min</small>`;
+  const freeOf = i => i.play ? 'Entrada livre' : i.nw && (!result.lv || waitNow(i)?.free) ? 'Sem fila informada' : '';
+  const stopNum = s => freeOf(s.it) ? `<small>${freeOf(s.it).toLowerCase()}</small>` : s.it.meal ? `${s.it.dur} <small>min</small>` : s.it.show ? hm(s.it.a ?? s.begin) : `${s.wait} <small>min</small>`;
   // Mapa: posições reais (norte em cima), afastadas o bastante para caber número e nome.
   const layouts = {};
   function layout() {
-    if (layouts[st.park]) return layouts[st.park];
-    const W = 380, its = [...E.RIDES, ...E.SHOWS], la = its.map(i => i.at[0]), lo = its.map(i => i.at[1]), k = Math.cos(la[0] * Math.PI / 180);
+    const key = st.park + (st.kids ? '+' : ''); if (layouts[key]) return layouts[key];
+    const W = 380, its = [...E.RIDES, ...E.SHOWS].filter(vis), la = its.map(i => i.at[0]), lo = its.map(i => i.at[1]), k = Math.cos(la[0] * Math.PI / 180);
     const minX = Math.min(...lo), maxX = Math.max(...lo), maxY = Math.max(...la), minY = Math.min(...la), H = Math.max(430, Math.min(620, 330 * (maxY - minY) / ((maxX - minX) * k)), its.length * 31);
     const n = its.map(i => { const x = 34 + (i.at[1] - minX) / (maxX - minX) * (W - 68), y = 44 + (maxY - i.at[0]) / (maxY - minY) * (H - 88); return { i, x, y, ox: x, oy: y, w: Math.max(50, i.short.length * 6.1 + 8), h: 61 }; });
     for (let t = 0; t < 700; t++) {
@@ -237,9 +241,10 @@
       }
       for (const a of n) { a.x = Math.min(W - a.w / 2 - 2, Math.max(a.w / 2 + 2, a.x)); a.y = Math.min(H - 34, Math.max(26, a.y)); }
     }
-    return layouts[st.park] = { n, W, H };
+    return layouts[key] = { n, W, H };
   }
   const ICON = {
+    crianca: '<circle cx="12" cy="8" r="4.5"/><path d="M10.3 8v.2M13.7 8v.2M10.5 10c1 .8 2 .8 3 0M5 21c.4-4 3-6 7-6s6.6 2 7 6"/>', seta: '<path d="M12 20V5M5.5 11.5 12 5l6.5 6.5"/>',
     sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', lua: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>', nuvem: '<path d="M7 18a4.5 4.5 0 0 1 0-9 5.5 5.5 0 0 1 10.6 1.2A4 4 0 0 1 17 18z"/>', raio: '<path d="M7 14a4 4 0 0 1 0-8 5 5 0 0 1 9.6 1A3.5 3.5 0 0 1 17 14M13 11l-3 5h4l-3 5"/>',
     busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', comida: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 1-4 4-4 7 0 2 1 3 4 3"/>', wc: '<circle cx="7" cy="4.5" r="1.8"/><circle cx="17" cy="4.5" r="1.8"/><path d="M7 9v11M4.5 9h5M12 3v18M17 9l-3 7h6zM17 16v4"/>', loja: '<path d="M5 8h14l1 12H4zM9 8a3 3 0 0 1 6 0"/>',
     chuva: '<path d="M7 15a4 4 0 0 1 0-8 5 5 0 0 1 9.6 1A3.5 3.5 0 0 1 17 15M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>', gps: '<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>', esquema: '<circle cx="6" cy="7" r="3"/><circle cx="17" cy="6" r="3"/><circle cx="12" cy="17" r="3"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/>', carro: '<path d="M4 16v-4l2-6h12l2 6v4zM4 12h16M6 16v3M18 16v3"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -251,6 +256,41 @@
   const nearRide = at => E.RIDES.reduce((a, r) => E.meters(at, r.at) < E.meters(at, a.at) ? r : a);
   const places = () => [...(root.LUGARES?.[st.park] || []).map(([t, name, a, o]) => ({ t, name, at: [a, o] })), ...E.PARK.wc.map(at => ({ t: 'b', name: 'Banheiro perto de ' + nearRide(at).short, at }))];
   const mins = at => Math.max(1, Math.round(E.meters((result?.ctx.pos || ENTRANCE).at, at) * 1.4 / 65));
+  // ---- caminho a pé até um lugar, com as curvas. Com GPS, acompanha a pessoa e refaz se ela sair do caminho
+  let rota = null, watch = null, lost = 0;
+  const gmaps = at => open(`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${at.join(',')}`, '_blank', 'noopener');
+  const marks = () => [...[...E.RIDES, ...E.SHOWS].map(i => ({ name: i.short, at: i.at })), ...(root.LUGARES?.[st.park] || []).map(p => ({ name: p[1], at: [p[2], p[3]], w: 1.4 }))];
+  const mt = m => m < 15 ? 'poucos passos' : `${Math.round(m / 10) * 10} m`;
+  function plot(from) { const r = root.Rota?.route(st.park, from, rota.at); if (!r || r.off > 60) return false; Object.assign(rota, { r, s: Rota.steps(r, marks().filter(m => m.name !== rota.name)), d: 0 }); return true; }
+  function stopRota() { if (watch != null) navigator.geolocation.clearWatch(watch); watch = null; rota = null; lost = 0; }
+  function go(name, at) {
+    stopRota(); const from = result?.ctx.pos || ENTRANCE; rota = { name, at, from: gps ? 'você' : E.byId[ps.pos]?.short || 'entrada' };
+    if (!plot(from.at)) { stopRota(); return toast(`Não tenho o caminho até ${name} neste mapa.`, () => gmaps(at), 'Google Maps'); }
+    layer = ''; focus = null; if (!st.eco) { st.tab = 'mapa'; if (!realMap()) st.mapa = 'real'; } save(); render(); if (st.eco) stepsOpen(); else fitRota();
+    if (navigator.geolocation && !demo) watch = navigator.geolocation.watchPosition(onPos, () => { }, { enableHighAccuracy: true, maximumAge: 4000, timeout: 20000 });
+  }
+  function onPos(p) {
+    if (!rota) return; const q = [p.coords.latitude, p.coords.longitude]; if (p.coords.accuracy > 60 || E.meters(q, ENTRANCE.at) > 1500) return;
+    const first = !rota.gps; gps = q; rota.gps = 1; rota.head = p.coords.speed > .4 && Number.isFinite(p.coords.heading) ? p.coords.heading : null;
+    let g = Rota.progress(rota.r, q); if (first) rota.from = 'você';
+    if (first || g.off > 35) { if (first || ++lost > 1) { lost = 0; if (plot(q)) g = { d: 0, off: 0 }; if (first && !st.eco) fitRota(); } } else lost = 0;
+    if (g.off <= 35) rota.d = g.d;
+    if (rota.r.m - rota.d < 18) { const n = rota.name; stopRota(); render(); return toast(`Você chegou perto de ${n}. Procure a placa da entrada.`); }
+    if (st.tab === 'mapa' && realMap()) { const b = $('.mbot'); if (b) b.innerHTML = rotaCard(); drawPins(); }
+  }
+  function fitRota() { if (rota && L_ && mapEl.clientHeight) { if (fitted !== st.park) fitPark(); L_.fitBounds(rota.r.line, { paddingTopLeft: [44, 130], paddingBottomRight: [44, 190], maxZoom: 19, animate: false }); } }
+  const endTxt = () => rota.r.off > 25 ? `${rota.name} fica a uns ${mt(rota.r.off)} do fim da linha: siga as placas da entrada` : `Chegada: ${rota.name}${rota.s.end ? `, à sua ${rota.s.end}` : ''}`;
+  const nextTurn = () => rota.s.turns.find(t => t.d > rota.d + 4);
+  const startTxt = () => rota.s.first ? `Saia em direção a ${rota.s.first}` : 'Siga a linha do mapa';
+  function rotaCard() {
+    const t = nextTurn(), left = rota.r.m - rota.d, k = !t ? 0 : t.side === 'direita' ? 90 : -90;
+    return `<div class="next rota"><span class="pic">${ic('seta').replace('class="ic"', `class="ic" style="rotate:${k}deg"`)}</span><span><small>${esc(rota.name)}: ${mt(left)}, ${Math.max(1, Math.round(left / 60))} min</small><b>${t ? `Em ${mt(t.d - rota.d)}, vire à ${t.side}` : left < 40 || !rota.s.turns.length ? `Siga em frente por ${mt(left)}` : `Agora é reto por ${mt(left)}`}</b><small>${esc(t ? t.near ? 'perto de ' + t.near : 'siga a linha do mapa' : endTxt())}</small></span><button data-do="passos">Passos</button><button data-do="fimrota" aria-label="Encerrar caminho">${ic('x')}</button></div>`;
+  }
+  function stepsOpen() {
+    let last = 0; const li = rota.s.turns.map(t => { const x = `<li class="${t.d <= rota.d + 4 ? 'ok' : ''}">${ic('seta').replace('class="ic"', `class="ic" style="rotate:${t.side === 'direita' ? 90 : -90}deg"`)}<span><b>Ande ${mt(t.d - last)} e vire à ${t.side}</b>${t.near ? `<small>Perto de ${esc(t.near)}</small>` : ''}</span></li>`; last = t.d; return x; }).join('');
+    $('#dlg').className = ''; $('#dlg').innerHTML = `<h2>Caminho até ${esc(rota.name)}</h2><p class="soft">${mt(rota.r.m)}, uns ${Math.max(1, Math.round(rota.r.m / 60))} min a pé, saindo de ${esc(rota.from === 'você' ? 'onde você está' : rota.from)}.</p><ol class="passos"><li>${ic('gps')}<span><b>${esc(startTxt())}</b></span></li>${li}<li>${ic('info')}<span><b>${esc(`Ande mais ${mt(rota.r.m - last)}`)}</b><small>${esc(endTxt())}</small></span></li></ol><div class="act"><button class="pri" data-do="close">Fechar</button><button data-do="rotagoogle">Abrir no Google Maps</button></div><p class="cred">Caminho calculado pelo mapa do OpenStreetMap. O parque pode fechar passagens em desfiles e obras: se estiver fechado, siga as placas.</p>`;
+    if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0;
+  }
   const realMap = () => st.mapa !== 'esquema' && !!root.L;
   function mountMap() {
     const slot = $('#mapslot'); if (!slot) return;
@@ -276,12 +316,12 @@
     const mk = (html, at, w, h, o = {}) => L.marker(at, { icon: L.divIcon({ className: 'mk', html, iconSize: [w, h], iconAnchor: [w / 2, o.top ?? h / 2] }), keyboard: false, interactive: false, zIndexOffset: o.z || 0 }).addTo(pins);
     // afasta os que se cobrem; uma linha liga o número ao lugar certo
     // parque com muita coisa, visto de longe: o menos importante vira um pontinho até a pessoa aproximar
-    const all = [...E.RIDES, ...E.SHOWS], rank = i => i.id === nx ? 9 : i.show && !E.times(i, result.ctx).some(t => !result.lv || t >= result.ctx.now) ? -1 : priOf(i) + (i.avg || 4) / 1000, tiny = new Set(z < fitZ + .7 ? [...all].sort((a, b) => rank(b) - rank(a)).slice(all.length > 24 ? 16 : 20) : []);
+    const all = [...E.RIDES, ...E.SHOWS].filter(vis), rank = i => i.id === nx || rota?.name === i.short ? 9 : i.nw && waitNow(i)?.off ? -1 : i.show && !E.times(i, result.ctx).some(t => !result.lv || t >= result.ctx.now) ? -1 : priOf(i) + (i.avg || 4) / 1000, tiny = new Set(z < fitZ + .7 ? [...all].sort((a, b) => rank(b) - rank(a)).slice(st.kids ? 12 : all.length > 24 ? 16 : 20) : []);
     if (!layer) for (const i of tiny) mk(`<button class="dot" data-ride="${i.id}" aria-label="${esc(i.name)}: ${pinInfo(i, dn).say}"></button>`, i.at, 30, 30, { z: -500 });
     const n = all.filter(i => !tiny.has(i)).map(i => { const p = pt(i.at); return { i, x: p.x, y: p.y, ox: p.x, oy: p.y, w: Math.max(i.show ? 64 : 52, i.short.length * 6.3 + 8), h: 54 }; });
     spread(n, 400, z === fitZ && box);
     for (const a of n) {
-      const { v, k, say, tr } = pinInfo(a.i, dn), at = L_.unproject([a.x, a.y], z), far = Math.hypot(a.x - a.ox, a.y - a.oy) > 15, off = (rain && !a.i.indoor) || layer;
+      const { v, k, say, tr } = pinInfo(a.i, dn), at = L_.unproject([a.x, a.y], z), far = Math.hypot(a.x - a.ox, a.y - a.oy) > 15, off = rota ? a.i.short !== rota.name && a.i.name !== rota.name : (rain && !a.i.indoor) || layer;
       if (far && !layer) { L.polyline([a.i.at, at], { color: 'var(--ink)', weight: 1.5, opacity: off ? .15 : .55, interactive: false }).addTo(pins); L.circleMarker(a.i.at, { radius: 3, color: 'var(--ink)', weight: 0, fillOpacity: off ? .2 : .8, interactive: false }).addTo(pins); }
       mk(`<button class="pin ${k} ${a.i.id === nx ? 'nx' : ''} ${off ? 'off' : ''}" data-ride="${a.i.id}" aria-label="${esc(a.i.name)}: ${say}"><b>${v}${tr ? `<i>${tr}</i>` : ''}</b><span>${esc(a.i.short)}</span></button>`, at, a.w, 54, { top: 18, z: a.i.id === nx ? 500 : 0 });
     }
@@ -291,7 +331,12 @@
       q.forEach(a => mk(`<button class="poi" data-place="${esc(JSON.stringify(a.p))}" aria-label="${esc(a.p.name)}">${ic(TIPO[layer][0])}</button>${z >= 18 && layer !== 'b' ? `<span class="pn">${esc(a.p.name)}</span>` : ''}`, L_.unproject([a.x, a.y], z), 44, 44, { z: 600 }));
     }
     if (focus) mk(`<div class="poi on">${ic(TIPO[focus.t][0])}</div>`, focus.at, 48, 48, { z: 900 });
-    if (gps) mk('<div class="me"></div>', gps, 22, 22, { z: 1000 });
+    if (rota) {
+      for (const [color, weight] of [['#fff', 11], ['#1d4ed8', 6]]) L.polyline(rota.r.line, { color, weight, opacity: 1, interactive: false }).addTo(pins);
+      rota.s.turns.forEach((t, i) => { const p = rota.r.line[rota.r.cum.findIndex(c => c >= t.d)]; mk(`<div class="curva ${t.d <= rota.d + 4 ? 'ok' : ''}">${i + 1}</div>`, p, 24, 24, { z: 700 }); });
+      if (!gps) mk('<div class="sai"></div>', rota.r.line[0], 18, 18, { z: 800 }); if (!all.some(i => i.short === rota.name || i.name === rota.name)) mk('<div class="fim"></div>', rota.r.line[rota.r.line.length - 1], 20, 20, { z: 800 });
+    }
+    if (gps) mk(`<div class="me">${rota?.head != null ? `<i style="rotate:${rota.head}deg"></i>` : ''}</div>`, gps, 22, 22, { z: 1000 });
   }
   function spread(n, turns, box) {
     for (let t = 0; t < turns; t++) {
@@ -338,10 +383,12 @@
   // o que o marcador mostra: valor, cor, texto falado e seta
   function pinInfo(i, dn) {
     const c = result.ctx, hora = st.mapMode === 'hora';
-      const d = dn.includes(i.id), w = i.show ? null : waitNow(i), b = hora && !i.show && !w?.off ? best(i) : null; let v, k, say, tr = '';
+      const d = dn.includes(i.id), w = i.show ? null : waitNow(i), b = hora && !i.show && !i.nw && !w?.off ? best(i) : null; let v, k, say, tr = '';
       if (d) { v = '✓'; k = 'soft'; say = 'já fui'; }
       else if (i.show) { const t = E.times(i, c).find(t => !result.lv || t >= c.now); v = t == null ? '–' : hm(t); k = t == null ? 'soft' : 'show'; say = t == null ? 'sem horário' : `sessão às ${v}`; }
       else if (w?.off) { v = '–'; k = 'soft'; say = w.off; }
+      else if (w?.free) { v = w.free === 'livre' ? 'Livre' : 'Aberto'; k = 'lo'; say = v + ', sem fila informada'; }
+      else if (i.nw && !w) { v = '•'; k = 'soft'; say = 'sem fila informada'; }
       else if (b) { v = b.now ? 'Já' : hm(b.t); k = cls(b.w); say = b.now ? `melhor agora, ${b.w} min` : `melhor às ${v}, ${b.w} min`; }
       else { const g = w ? delta(i) : 0; tr = g >= 10 ? '▲' : g <= -10 ? '▼' : ''; v = w ? w.w : Math.round(i.avg * c.crowd); k = cls(v); say = `${v} min${tr ? tr === '▲' ? ', subindo' : ', caindo' : ''}`; if (w?.est) { v = '~' + v; say += ', estimativa'; } }
       return { v, k, say, tr };
@@ -361,13 +408,13 @@
   const views = {
     mapa() {
       const { stops, lv, d, ctx, shut } = result, s = stops[0];
-      const next = s ? `<button class="next" data-tab="${lv ? 'agora' : 'roteiro'}">${thumb(s.it)}<span><small>${lv ? 'Vá agora para' : `${esc(dayName(d))}, comece por`}</small><b>${esc(s.it.name)}</b><small>${s.it.meal ? `${s.it.dur} min de pausa` : s.it.fix ? `Marcado para as ${hm(s.it.a)}` : s.it.show ? `Sessão às ${hm(s.begin)}` : `${s.wait} min de fila, ${s.walk} min a pé`}</small></span></button>` : '';
-      const rain = raining(), quick = `<div class="act quick">${lv ? `<button data-do="rain" aria-pressed="${rain}">${rain ? 'Desligar modo chuva' : 'Modo chuva'}</button>` : ''}<button data-do="wc">Banheiro perto</button><button data-do="comidas">O que provar</button><button data-do="car">Meu carro</button></div>${rain ? `<p class="note">Só atrações cobertas até as ${hm(ctx.now + (st.rain - Date.now()) / 60000)}. ${E.ITEMS.some(i => i.indoor) ? 'As ao ar livre estão apagadas no mapa.' : 'Neste parque não há atração coberta confirmada: espere numa loja ou restaurante.'}</p>` : ''}`;
+      const next = s ? `<button class="next" data-tab="${lv ? 'agora' : 'roteiro'}">${thumb(s.it)}<span><small>${lv ? 'Vá agora para' : `${esc(dayName(d))}, comece por`}</small><b>${esc(s.it.name)}</b><small>${s.it.meal ? `${s.it.dur} min de pausa` : s.it.fix ? `Marcado para as ${hm(s.it.a)}` : s.it.show ? `Sessão às ${hm(s.begin)}` : `${freeOf(s.it) || `${s.wait} min de fila`}, ${s.walk} min a pé`}</small></span></button>` : '';
+      const rain = raining(), quick = `<div class="act quick">${lv ? `<button data-do="rain" aria-pressed="${rain}">${rain ? 'Desligar modo chuva' : 'Modo chuva'}</button>` : ''}<button data-do="kids" aria-pressed="${!!st.kids}">Crianças</button>${st.kids ? '<button data-do="kidlist">Lista infantil</button>' : ''}<button data-do="wc">Banheiro perto</button><button data-do="comidas">O que provar</button><button data-do="car">Meu carro</button></div>${rain ? `<p class="note">Só atrações cobertas até as ${hm(ctx.now + (st.rain - Date.now()) / 60000)}. ${E.ITEMS.some(i => i.indoor) ? 'As ao ar livre estão apagadas no mapa.' : 'Neste parque não há atração coberta confirmada: espere numa loja ou restaurante.'}</p>` : ''}`;
       if (realMap()) {
         const chip = (at, on, i, n) => `<button ${at} aria-pressed="${on}">${i ? ic(i) : ''}${n}</button>`, h = st.mapMode === 'hora';
-        return `<div class="mapa"><div id="mapslot"></div><div class="mtop"><button class="busca" data-do="search">${ic('busca')}<span>Atração, comida, banheiro</span></button><div class="chips">${wxChip(d)}${chip('data-map="fila"', !h, '', lv ? 'Fila agora' : 'Fila esperada')}${chip('data-map="hora"', h, '', 'Melhor hora')}${chip('data-layer="c"', layer === 'c', 'comida', 'Comida')}${chip('data-layer="b"', layer === 'b', 'wc', 'Banheiros')}${lv ? chip('data-do="rain"', rain, 'chuva', 'Chuva') : ''}</div></div>
+        return `<div class="mapa"><div id="mapslot"></div><div class="mtop"><button class="busca" data-do="search">${ic('busca')}<span>Atração, comida, banheiro</span></button><div class="chips">${wxChip(d)}${chip('data-map="fila"', !h, '', lv ? 'Fila agora' : 'Fila esperada')}${chip('data-map="hora"', h, '', 'Melhor hora')}${chip('data-do="kids"', !!st.kids, 'crianca', 'Crianças')}${st.kids ? chip('data-do="kidlist"', false, '', 'Lista infantil') : ''}${chip('data-layer="c"', layer === 'c', 'comida', 'Comida')}${chip('data-layer="b"', layer === 'b', 'wc', 'Banheiros')}${lv ? chip('data-do="rain"', rain, 'chuva', 'Chuva') : ''}</div></div>
         <div class="mside"><button data-do="car" aria-label="Onde deixei o carro">${ic('carro')}</button><button data-do="gps" aria-label="Onde estou">${ic('gps')}</button><button data-do="esquema" aria-label="Ver como esquema">${ic('esquema')}</button><button data-do="legenda" aria-label="Legenda">${ic('info')}</button></div>
-        <div class="mbot">${focus ? `<div class="next place"><span class="pic">${ic(TIPO[focus.t][0])}</span><span><b>${esc(focus.name)}</b><small>${mins(focus.at)} min a pé, contando ${gps ? 'do GPS' : result.ctx.pos === ENTRANCE ? 'da entrada' : 'da última atração'}</small><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${focus.at.join(',')}">Abrir caminho</a></span><button data-do="unfocus" aria-label="Fechar">${ic('x')}</button></div>` : layer === 'c' ? `<button class="next" data-do="comidas"><span class="pic">${ic('comida')}</span><span><b>O que vale provar aqui</b><small>Lanches e pratos famosos, por área</small></span></button>` : next}</div></div>`;
+        <div class="mbot">${rota ? rotaCard() : focus ? `<div class="next place"><span class="pic">${ic(TIPO[focus.t][0])}</span><span><b>${esc(focus.name)}</b><small>${mins(focus.at)} min a pé, contando ${gps ? 'do GPS' : result.ctx.pos === ENTRANCE ? 'da entrada' : 'da última atração'}</small><button class="lk" data-go="${esc(JSON.stringify([focus.name, focus.at]))}">Como chegar</button></span><button data-do="unfocus" aria-label="Fechar">${ic('x')}</button></div>` : layer === 'c' ? `<button class="next" data-do="comidas"><span class="pic">${ic('comida')}</span><span><b>O que vale provar aqui</b><small>Lanches e pratos famosos, por área</small></span></button>` : s && !s.it.meal && !s.it.anywhere ? `<div class="nextw">${next}<button class="ir" data-goid="${s.it.ref || s.it.id}">${ic('seta')}Caminho</button></div>` : next}</div></div>`;
       }
       return `<div class="wrap">${next}${wxCard(d)}${quick}<p style="margin:12px 0 0"><button data-do="esquema">Voltar ao mapa real</button></p><div class="seg" style="margin-top:14px">${[['fila', lv ? 'Fila agora' : 'Fila esperada'], ['hora', 'Melhor hora']].map(([v, n]) => `<button data-map="${v}" aria-pressed="${st.mapMode === v}">${n}</button>`).join('')}</div>
       ${map()}<p class="soft">${st.mapMode === 'hora' ? 'Hora prevista de menor fila até o parque fechar; “Já” quer dizer que agora é o melhor momento. A cor mostra o tamanho dela.' : lv ? 'Minutos de espera ao vivo; com ~ é estimativa, porque o parque não informou. ▲ subindo, ▼ caindo.' : 'Parque fechado: média esperada para o dia.'} Roxo é a próxima sessão de show. O anel marca sua próxima parada. Toque para ver foto e descrição.</p>
@@ -377,12 +424,12 @@
       const { stops, alts, lv, ctx, d, all, snoozed } = result, s = stops[0], others = (alts || []).filter(a => !a.it.fix); let hero;
       if (!Object.keys(days).length && !demo) hero = `<h2>Não consegui ver os horários</h2><p>Confira a internet e toque em Atualizar. O roteiro usa o horário das 10h às 21h.</p>`;
       else if (!s) hero = lv ? (all ? `<h2>${snoozed ? 'Tudo adiado' : 'Não dá mais tempo'}</h2><p>${snoozed ? 'Você adiou o que faltava. As atrações voltam em até 45 minutos.' : 'O que falta não cabe antes de o parque fechar.'}</p>` : '<h2>Você fez tudo!</h2><p>Quer repetir? Veja abaixo as menores filas agora.</p>') : '<h2>Escolha o que quer visitar</h2><p>Marque as atrações em Ajustes.</p>';
-      else if (lv) hero = `<p>Vá agora para</p><h2>${esc(s.it.name)}</h2><div class="facts"><div><b>${s.it.meal ? s.it.dur : s.it.show ? hm(s.it.a ?? s.begin) : s.wait}</b><span>${s.it.meal ? 'min de pausa' : s.it.fix ? 'marcado' : s.it.show ? 'sessão' : 'min de fila'}</span></div>${s.it.meal ? '' : `<div><b>${s.walk}</b><span>min a pé</span></div>`}<div><b>${hm(s.end)}</b><span>você sai</span></div></div>${badges(s.it) ? `<p class="tags">${badges(s.it)}</p>` : ''}<p>${esc(why(s))}</p><div class="act"><button class="pri" data-done="${s.it.id}">${s.it.fix ? 'Já fiz' : s.it.meal ? 'Já comi' : 'Já fui'}</button>${s.it.fix ? `<button class="sec" data-fix="${s.it.fix}">Mudar</button>` : `<button class="sec" data-snooze="${s.it.id}">Agora não</button>`}${s.it.meal ? '<button class="sec" data-do="comidas">O que provar</button>' : ''}</div>`;
+      else if (lv) hero = `<p>Vá agora para</p><h2>${esc(s.it.name)}</h2><div class="facts"><div><b>${s.it.meal ? s.it.dur : s.it.show ? hm(s.it.a ?? s.begin) : freeOf(s.it) ? s.it.play ? 'Livre' : 'Aberto' : s.wait}</b><span>${s.it.meal ? 'min de pausa' : s.it.fix ? 'marcado' : s.it.show ? 'sessão' : freeOf(s.it) ? s.it.play ? 'sem fila' : 'fila não informada' : 'min de fila'}</span></div>${s.it.meal ? '' : `<div><b>${s.walk}</b><span>min a pé</span></div>`}<div><b>${hm(s.end)}</b><span>você sai</span></div></div>${badges(s.it) ? `<p class="tags">${badges(s.it)}</p>` : ''}<p>${esc(why(s))}</p><div class="act"><button class="pri" data-done="${s.it.id}">${s.it.fix ? 'Já fiz' : s.it.meal ? 'Já comi' : 'Já fui'}</button>${s.it.fix ? `<button class="sec" data-fix="${s.it.fix}">Mudar</button>` : `<button class="sec" data-snooze="${s.it.id}">Agora não</button>`}${s.it.meal ? '<button class="sec" data-do="comidas">O que provar</button>' : s.it.anywhere ? '' : `<button class="sec" data-goid="${s.it.ref || s.it.id}">Como chegar</button>`}</div>`;
       else hero = `<p>${esc(dayName(d))}, parque das ${hm(ctx.day.open)} às ${hm(ctx.day.close)}</p><h2>Comece por ${esc(s.it.short)}</h2><p>Chegue ao portão às ${hm(ctx.start - 45)}. Roteiro com ${stops.length} paradas e umas ${Math.round(stops.reduce((a, x) => a + (x.it.show ? 0 : x.wait), 0) / 60)} horas de fila prevista no total.</p><div class="act"><button class="pri" data-tab="roteiro">Ver o roteiro</button><button class="sec" data-do="demo">Ver como fica no dia</button></div>`;
-      const list = lv ? E.RIDES.map(r => ({ r, w: waitNow(r) })).filter(x => !x.w.off && !tooShort(x.r)).sort((a, b) => a.w.w - b.w.w).slice(0, 5) : [];
+      const list = lv ? E.RIDES.filter(vis).map(r => ({ r, w: waitNow(r) })).filter(x => !x.w.off && !tooShort(x.r)).sort((a, b) => a.w.w - b.w.w).slice(0, 5) : [];
       return `<section class="hero" style="--art:${st.eco ? 'none' : `url(${art(s?.it.meal ? stops[1]?.it || E.RIDES[0] : s?.it || E.RIDES[0])})`}"><div class="wrap">${hero}</div></section><div class="wrap">
       ${lv && Date.now() - liveStamp > 20 * 60000 ? '<p class="note">As filas não atualizam há mais de 20 minutos. Os tempos abaixo são previsão.</p>' : ''}
-      ${lastCall()}
+      ${kidNote()}${lastCall()}
       ${wxCard(d) && `<h2>Tempo</h2>${wxCard(d)}`}
       ${others.length ? `<h2>Se preferir outra</h2><div class="cards">${others.slice(0, 5).map(a => `<button class="card" data-force="${a.it.id}">${st.eco ? '' : `<img src="${art(a.it)}" alt="">`}<span class="pill">${a.it.show ? hm(a.stop.begin) : `${a.stop.wait} min`}</span><b>${esc(a.it.name)}</b><small>${a.extra ? `Soma ${a.extra} min ao seu dia` : 'Dá no mesmo para o seu dia'}</small></button>`).join('')}</div>` : ''}
       ${ps.force ? '<p style="margin-top:14px"><button data-do="unforce">Voltar para a sugestão do app</button></p>' : ''}
@@ -392,7 +439,7 @@
     roteiro() {
       const { stops, missed, lv, ctx, d } = result, ds = Object.keys(days).filter(x => x > now().date || (x === now().date && now().min < days[x].close)).sort().slice(0, 45), c = crowdOf(d);
       const dn = doneToday(), rs = rainOn(d), wetStop = s => { const r = rs.find(x => s.arrive < x.b && s.end > x.a); return r ? `<small class="nv hi">Ao ar livre, com ${r.p}% de chance de chuva</small>` : ''; };
-      return `<div class="wrap"><h2>${lv ? 'Seu dia a partir de agora' : 'Roteiro para ' + esc(dayName(d))}</h2>
+      return `<div class="wrap">${kidNote()}<h2>${lv ? 'Seu dia a partir de agora' : 'Roteiro para ' + esc(dayName(d))}</h2>
       ${demo ? '' : `<div class="chips">${ds.map(x => `<button data-date="${x}" aria-pressed="${x === d}">${esc(dayName(x))}</button>`).join('')}</div>`}
       ${lv ? '' : `<p class="soft">Quanto você espera de lotação?</p><div class="seg">${[[.75, 'Tranquilo'], [1, 'Normal'], [1.45, 'Cheio']].map(([v, n]) => `<button data-crowd="${v}" aria-pressed="${c === v}">${n}</button>`).join('')}</div>`}
       <p style="margin-top:14px">${lv ? 'O roteiro se refaz sozinho quando as filas mudam. Já conta 5 min de folga depois de cada parada.' : `Parque das ${hm(ctx.day.open)} às ${hm(ctx.day.close)}${ctx.day.early ? `, entrada antecipada às ${hm(ctx.day.early)}` : ''}. Tempos previstos; no dia o app troca pelos reais.`}</p>
@@ -408,17 +455,18 @@
       const dist = r => E.walk(ctx.pos, r), 
         // quanto a fila está abaixo do normal para esta hora, com peso para o que a pessoa mais quer
         deal = r => val(r) >= 9999 ? 9999 : (val(r) + 5) / (E.typical(r, lv ? ctx.now : ctx.day.open + 120, ctx.day) * ctx.crowd + 5) / [.6, 1, 1.5][priOf(r)],
-        rs = [...E.RIDES].sort((a, b) => st.sort === 'perto' ? dist(a) - dist(b) : st.sort === 'vale' ? deal(a) - deal(b) : val(a) - val(b));
+        rs = E.RIDES.filter(vis).sort((a, b) => st.sort === 'perto' ? dist(a) - dist(b) : st.sort === 'vale' ? deal(a) - deal(b) : val(a) - val(b));
       const nextShow = s => E.times(s, ctx).filter(t => t >= (lv ? ctx.now : 0));
-      return `<div class="wrap"><div class="act" style="margin-top:14px"><button data-do="comidas">Comidas para provar, por área</button></div>${early()}<h2>${lv ? 'Todas as filas agora' : 'Filas esperadas'}</h2>${lv ? '' : `<p class="soft">${openNow() ? 'Para ver as filas ao vivo, escolha hoje em Roteiro.' : 'O parque está fechado.'} Estes são os tempos médios previstos para o dia escolhido.</p>`}
+      return `<div class="wrap">${kidNote()}<div class="act" style="margin-top:14px">${st.kids ? '' : '<button data-do="kids">Só para crianças</button>'}<button data-do="comidas">Comidas para provar, por área</button></div>${early()}<h2>${lv ? 'Todas as filas agora' : 'Filas esperadas'}</h2>${lv ? '' : `<p class="soft">${openNow() ? 'Para ver as filas ao vivo, escolha hoje em Roteiro.' : 'O parque está fechado.'} Estes são os tempos médios previstos para o dia escolhido.</p>`}
       <div class="seg"><button data-sort="fila" aria-pressed="${st.sort === 'fila'}">Menor fila</button><button data-sort="perto" aria-pressed="${st.sort === 'perto'}">Mais perto</button>${lv ? `<button data-sort="vale" aria-pressed="${st.sort === 'vale'}">Vale a pena</button>` : ''}</div>${lv && st.sort === 'vale' ? '<p class="soft" style="margin-top:10px">Primeiro, as filas mais abaixo do normal para esta hora, com peso para os seus imperdíveis.</p>' : ''}${rs.map(rideRow).join('')}
-      <h2>Shows e encontros</h2>${ctx.showTimes ? '' : '<p class="soft">Horários de 25/12/2026, só como referência. Os do dia aparecem quando o parque publica.</p>'}${E.SHOWS.map(s => { const n = nextShow(s); return `<button class="row" data-ride="${s.id}">${thumb(s)}<span><b>${esc(s.name)}</b><small>${n.length ? n.slice(1, 5).map(hm).join(', ') : ctx.showTimes ? 'Sem mais sessões hoje' : 'Horário ainda não publicado'}</small></span><span class="num">${n.length ? hm(n[0]) : '–'}</span></button>`; }).join('')}</div>`;
+      <h2>Shows e encontros</h2>${ctx.showTimes ? '' : '<p class="soft">Horários de 25/12/2026, só como referência. Os do dia aparecem quando o parque publica.</p>'}${E.SHOWS.filter(vis).map(s => { const n = nextShow(s); return `<button class="row" data-ride="${s.id}">${thumb(s)}<span><b>${esc(s.name)}</b><small>${n.length ? n.slice(1, 5).map(hm).join(', ') : ctx.showTimes ? 'Sem mais sessões hoje' : 'Horário ainda não publicado'}</small></span><span class="num">${n.length ? hm(n[0]) : '–'}</span></button>`; }).join('')}</div>`;
     },
     ajustes() {
       const chk = (k, t, s) => `<label class="set"><span>${t}<small>${s}</small></span><input type="checkbox" id="s-${k}" data-set="${k}" ${st[k] ? 'checked' : ''}></label>`;
       const lastPos = E.byId[ps.pos];
       return `<div class="wrap"><h2>Seu grupo</h2>
       <label class="set"><span>Menor altura do grupo, em cm<small>Tira do roteiro o que essa pessoa não pode ir. Vazio: todos têm 1,38 m ou mais</small></span><input type="number" id="s-height" data-set="height" inputmode="numeric" min="50" max="210" value="${st.height || ''}"></label>
+      ${chk('kids', 'Modo Crianças', 'Mapa, roteiro e filas só com o que serve para os pequenos, incluindo parquinhos e brinquedos que não informam fila')}
       ${chk('early', 'Entrada antecipada', 'Para hóspedes dos hotéis da Universal ou da Disney com o benefício. Nem todas as atrações abrem mais cedo')}
       ${chk('sr', 'Aceito fila individual', 'O grupo se separa e anda mais rápido. Usa o tempo quando o parque informa')}
       ${chk('express', 'Tenho fila expressa', 'Express Pass na Universal, Quick Queue no SeaWorld e no Busch Gardens. Usa o tempo quando o parque informa. Na Disney não muda o roteiro: o Lightning Lane tem hora marcada')}
@@ -430,7 +478,7 @@
       <h2>Tela</h2>${chk('eco', 'Pouca bateria', 'Fundo preto, sem mapa e sem fotos. As filas só atualizam quando você toca em Atualizar')}<label class="set"><span>Aparência<small>Sol forte: fundo branco e cores mais escuras</small></span><select id="s-theme" data-set="theme">${[['', 'Clara'], ['sol', 'Sol forte'], ['escuro', 'Escura'], ['auto', 'Igual ao celular']].map(([v, n]) => `<option value="${v}" ${(st.theme || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <h2>Passar para outro celular</h2><p class="soft">Copia suas escolhas e o que já fez em todos os parques. Não inclui sua localização.</p><div class="act"><button data-do="share">Enviar meu plano</button><button data-do="paste">Colar plano recebido</button></div>
       <h2>Se algo travar</h2><div class="act"><button data-do="reset">Recomeçar o dia neste parque</button><button data-do="reload">Baixar o app de novo</button></div>
-      <h2>O que visitar</h2>${E.ITEMS.map(i => `<div class="item"><div class="head">${thumb(i)}<span><b>${esc(i.name)}</b><small>${i.min ? `altura mínima ${(i.min / 100).toFixed(2).replace('.', ',')} m` : ''}${tooShort(i) ? ', fora do roteiro' : ''}</small></span></div><div class="seg">${[[2, 'Imperdível'], [1, 'Quero ir'], [0, 'Pular']].map(([v, n]) => `<button data-pri="${i.id}:${v}" aria-pressed="${priOf(i) === v}">${n}</button>`).join('')}</div></div>`).join('')}
+      <h2>O que visitar</h2>${E.ITEMS.filter(i => i.meal || vis(i)).map(i => `<div class="item"><div class="head">${thumb(i)}<span><b>${esc(i.name)}</b><small>${i.min ? `altura mínima ${(i.min / 100).toFixed(2).replace('.', ',')} m` : ''}${tooShort(i) ? ', fora do roteiro' : ''}</small></span></div><div class="seg">${[[2, 'Imperdível'], [1, 'Quero ir'], [0, 'Pular']].map(([v, n]) => `<button data-pri="${i.id}:${v}" aria-pressed="${priOf(i) === v}">${n}</button>`).join('')}</div></div>`).join('')}
       <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 (<a href="https://queue-times.com">Queue-Times</a>) e é uma estimativa: se corrige com a fila real. Previsão do tempo: <a href="https://open-meteo.com/">Open-Meteo.com</a>. Pratos para provar: páginas dos parques e guias, conferidos em dezembro de 2026. Mapa, comida, lojas e banheiros: © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Lockers: regras de 2026, que podem mudar; confira na entrada da atração. As alturas podem mudar: confirme na placa da atração. Fotos do Wikimedia Commons, com autor e licença ao tocar na atração, recortadas e reduzidas. Onde não há foto livre, a imagem é uma ilustração feita com IA. App pessoal, sem ligação com os parques.</p></div>`;
     },
   };
@@ -440,10 +488,11 @@
     const rs = E.RIDES.filter(r => live[r.id]?.status === 'OPERATING' && live[r.id].wait != null).sort((a, b) => live[a.id].wait - live[b.id].wait);
     return rs.length ? `<h2>Já informando fila</h2><p class="soft">Tempos reais de agora, antes da abertura das ${hm(o)}.</p>${rs.map(r => `<button class="row" data-ride="${r.id}">${thumb(r)}<span><b>${esc(r.name)}</b><small>${E.LANDS[r.land].name}</small></span><span class="num ${cls(live[r.id].wait)}">${live[r.id].wait} <small>min</small></span></button>`).join('')}` : '';
   }
+  const kidNote = () => st.kids ? '<p class="note"><b>Modo Crianças ligado.</b> Só o que serve para os pequenos. <button class="lk" data-do="kidlist">Ver lista com alturas</button> <button class="lk" data-do="kids">Desligar</button></p>' : '';
   // última hora: o que ainda dá tempo de pegar antes de a fila fechar
   function lastCall() {
     const { lv, ctx } = result, c = ctx.day.close - ctx.now; if (!lv || c > 60) return '';
-    const l = E.RIDES.filter(r => { const w = waitNow(r); return !w.off && !tooShort(r) && priOf(r) > 0 && !doneToday().includes(r.id) && E.walk(ctx.pos, r) <= c - 3; }).sort((a, b) => priOf(b) - priOf(a) || b.avg - a.avg).slice(0, 4);
+    const l = E.RIDES.filter(r => { const w = waitNow(r); return vis(r) && !w.off && !tooShort(r) && priOf(r) > 0 && !doneToday().includes(r.id) && E.walk(ctx.pos, r) <= c - 3; }).sort((a, b) => priOf(b) - priOf(a) || b.avg - a.avg).slice(0, 4);
     return `<h2>Última hora: ${left(c)} para fechar</h2><p class="soft">${E.PARK.disney ? 'Na Disney, quem entra na fila antes de o parque fechar costuma andar, mesmo que a vez chegue depois.' : 'Quem já está na fila costuma andar mesmo depois do fechamento, mas o parque pode fechar a fila antes. Pergunte na entrada da atração.'} Deixe para o fim a que você mais quer.</p>${l.map(rideRow).join('')}${st.car ? `<button class="row" data-do="car"><span class="pic">${ic('carro')}</span><span><b>Seu carro</b><small>${esc(carTxt()) || 'Lugar guardado pelo GPS'}</small></span></button>` : ''}`;
   }
   const carTxt = () => st.car ? [st.car.g, st.car.a && 'andar ' + st.car.a, st.car.f && 'fileira ' + st.car.f, st.car.n].filter(Boolean).join(', ') : '';
@@ -476,7 +525,7 @@
     const w = waitNow(r), b = best(r), d = doneToday().includes(r.id), v = w ? w.w : Math.round(r.avg * result.ctx.crowd);
     const l = result.ctx.live?.[r.id], sr = result.lv && l?.single != null && !w.off ? `, individual ${l.single} min` : '';
     const tip = w?.off ? '' : b && b.w <= v * .7 && v >= 20 ? `, melhor às ${hm(b.t)} (${b.w} min)` : '';
-    return `<button class="row ${d ? 'done' : ''}" data-ride="${r.id}">${thumb(r)}<span><b>${esc(r.name)}</b><small>${E.LANDS[r.land].name}${trend(r)}${sr}${tip}${w?.est ? ', estimativa' : ''}</small>${norm(r, w)}${llTxt(r)}</span><span class="num ${w?.off ? 'soft' : cls(v)}">${w?.off ? `<small>${w.off}</small>` : `${v} <small>min</small>`}</span></button>`;
+    return `<button class="row ${d ? 'done' : ''}" data-ride="${r.id}">${thumb(r)}<span><b>${esc(r.name)}</b><small>${E.LANDS[r.land].name}${trend(r)}${sr}${tip}${w?.free ? '' : w?.est ? ', estimativa' : ''}</small>${norm(r, w)}${llTxt(r)}</span><span class="num ${w?.off || (!w && r.nw) ? 'soft' : cls(v)}">${w?.off || w?.free ? `<small>${w.off || w.free}</small>` : r.nw ? '<small>sem fila informada</small>' : `${v} <small>min</small>`}</span></button>`;
   }
   function llBox(r) {
     if (!r.ll) return '';
@@ -486,14 +535,14 @@
   function detail(id) {
     const r = E.byId[id], d = doneToday().includes(id); pick = id; let body = '', ph = photos(r);
     const w = r.meal || r.show ? null : waitNow(r), tags = r.about ? `<p class="tags"><span>${esc(r.kind)}</span>${r.show ? '' : `<span>Emoção: ${['', 'leve', 'média', 'forte', 'radical'][r.thrill]}</span>`}${r.wet ? `<span>${r.wet > 1 ? 'Molha bastante' : 'Pode molhar'}</span>` : ''}${badges(r)}</p><p>${esc(r.about)}</p>` : '';
-    const nowTxt = !w ? '' : w.off ? `<p class="big soft">${w.off === 'reforma' ? 'Em reforma' : w.off === 'parada' ? 'Parada agora' : 'Fechada agora'}${r.off && result.d < r.off && !(result.d < r.from) ? `, volta prevista para ${r.back || esc(dayName(r.off))}` : ''}</p>` : `<p class="big ${cls(w.w)}">${w.w} min de fila ${w.est ? '(estimativa)' : 'agora'}</p>${norm(r, w)}`;
+    const nowTxt = !w ? '' : w.off ? `<p class="big soft">${w.off === 'reforma' ? 'Em reforma' : w.off === 'parada' ? 'Parada agora' : 'Fechada agora'}${r.off && result.d < r.off && !(result.d < r.from) ? `, volta prevista para ${r.back || esc(dayName(r.off))}` : ''}</p>` : w.free ? `<p class="big lo">${w.free === 'livre' ? 'Entrada livre, sem fila' : 'Aberto agora'}</p>${w.free === 'livre' ? '' : '<p class="soft">O parque não informa a fila desta atração.</p>'}` : `<p class="big ${cls(w.w)}">${w.w} min de fila ${w.est ? '(estimativa)' : 'agora'}</p>${norm(r, w)}`;
     if (r.meal) body = '<p>Mude o horário em Ajustes.</p>';
     else if (r.show) body = `<p class="soft">${E.LANDS[r.land].name}</p>${tags}<p><b>Sessões:</b> ${E.times(r, result.ctx).map(hm).join(', ') || 'horário ainda não publicado'}</p>`;
     else {
       const f = E.forecast(r, result.ctx, result.lv ? result.ctx.now : 0), mx = Math.max(...f.map(x => x.w), 1), b = best(r);
-      body = `<p class="soft">${E.LANDS[r.land].name}</p>${nowTxt}${tags}<p class="soft">${r.min ? `Altura mínima ${(r.min / 100).toFixed(2).replace('.', ',')} m.` : 'Sem altura mínima informada.'}${r.max ? ` Máxima ${(r.max / 100).toFixed(2).replace('.', ',')} m.` : ''}${r.sr ? ' Costuma ter fila individual.' : ''}</p>${llBox(r)}${w?.off ? '' : b ? `<p><b>Melhor hora: ${b.now ? 'agora, não deve cair mais hoje' : `perto das ${hm(b.t)}, uns ${b.w} min`}.</b></p><p class="soft">Previsão por hora</p>` : ''}${f.map(x => `<div class="bar"><span>${hm(x.t)}</span><span class="${cls(x.w)}"><i style="width:${Math.max(2, x.w / mx * 100)}%"></i></span><span>${x.w} min</span></div>`).join('')}`;
+      body = `<p class="soft">${E.LANDS[r.land].name}</p>${nowTxt}${tags}<p class="${r.rule ? '' : 'soft'}">${r.rule ? `<b>Altura:</b> ${r.rule}` : r.min ? `Altura mínima ${(r.min / 100).toFixed(2).replace('.', ',')} m.` : 'Sem altura mínima informada.'}${r.max ? ` Máxima ${(r.max / 100).toFixed(2).replace('.', ',')} m.` : ''}${r.sr ? ' Costuma ter fila individual.' : ''}</p>${llBox(r)}${w?.off || r.nw ? '' : b ? `<p><b>Melhor hora: ${b.now ? 'agora, não deve cair mais hoje' : `perto das ${hm(b.t)}, uns ${b.w} min`}.</b></p><p class="soft">Previsão por hora</p>` : ''}${(r.nw ? [] : f).map(x => `<div class="bar"><span>${hm(x.t)}</span><span class="${cls(x.w)}"><i style="width:${Math.max(2, x.w / mx * 100)}%"></i></span><span>${x.w} min</span></div>`).join('')}`;
     }
-    $('#dlg').className = ''; $('#dlg').innerHTML = `${st.eco ? '' : ph.length > 1 ? `<div class="gal">${ph.map(p => `<img src="img/f/${p.f}.jpg" alt="${esc(r.name)}">`).join('')}</div>` : `<img class="cover" src="${art(r)}" alt="">`}<h2>${esc(r.name)}</h2>${body}<div class="act" style="margin-top:18px">${d ? `<button class="pri" data-undo="${id}">Quero repetir</button>` : `${result.lv ? `<button class="pri" data-done="${id}">Já fui</button>` : ''}${r.meal ? '' : `<button data-force="${id}">${result.lv ? 'Ir agora' : 'Começar por aqui'}</button>`}`}<button data-do="close">Fechar</button></div>${st.eco ? '' : ph.length ? `<p class="cred">${ph.map(credit).join('. ')}.</p>` : r.meal ? '' : '<p class="cred">Ilustração feita com IA.</p>'}`;
+    $('#dlg').className = ''; $('#dlg').innerHTML = `${st.eco ? '' : ph.length > 1 ? `<div class="gal">${ph.map(p => `<img src="img/f/${p.f}.jpg" alt="${esc(r.name)}">`).join('')}</div>` : r.extra && !ph.length ? '' : `<img class="cover" src="${art(r)}" alt="">`}<h2>${esc(r.name)}</h2>${body}<div class="act" style="margin-top:18px">${d ? `<button class="pri" data-undo="${id}">Quero repetir</button>` : `${result.lv ? `<button class="pri" data-done="${id}">Já fui</button>` : ''}${r.meal ? '' : `<button data-goid="${id}">Como chegar</button><button data-force="${id}">${result.lv ? 'Ir agora' : 'Começar por aqui'}</button>`}`}<button data-do="close">Fechar</button></div>${st.eco ? '' : ph.length ? `<p class="cred">${ph.map(credit).join('. ')}.</p>` : r.meal || r.extra ? '' : '<p class="cred">Ilustração feita com IA.</p>'}`;
     if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0;
   }
   function render() {
@@ -504,7 +553,17 @@
 
   // ---- ações
   function markDone(id, on) { const d = visitDate(), a = doneToday().filter(x => x !== id); if (on) a.push(id); ps.done[d] = a; if (ps.force === id && on) ps.force = null; }
+  // tudo o que serve para os pequenos neste parque, do mais perto para o mais longe
+  function kidList() {
+    const { ctx, lv } = result, pos = ctx.pos.at, sort = l => l.sort((a, b) => E.meters(pos, a.at) - E.meters(pos, b.at)), cm = m => (m / 100).toFixed(2).replace('.', ',');
+    const row = i => { const w = i.show ? null : waitNow(i), n = i.show ? E.times(i, ctx).filter(t => !lv || t >= ctx.now) : [], v = i.show ? n.length ? hm(n[0]) : '–' : w?.off || w?.free || (w ? `${w.w} min` : i.play ? 'livre' : i.nw ? 'sem fila informada' : `~${Math.round(i.avg * ctx.crowd)} min`); return `<button class="row" data-ride="${i.id}">${thumb(i)}<span><b>${esc(i.name)}</b><small>${esc(i.kind || '')}, ${mins(i.at)} min a pé</small>${i.show ? '' : `<small class="nv ${tooShort(i) ? 'hi' : 'soft'}">${tooShort(i) ? 'Não pode com a altura informada' : esc(i.rule || (i.min ? `Altura mínima ${cm(i.min)} m` : 'Sem altura mínima informada'))}</small>`}</span><span class="num ${i.show ? 'show' : w?.off ? 'soft' : w ? cls(w.w) : 'soft'}"><small>${v}</small></span></button>`; };
+    const R = E.RIDES.filter(i => i.kid), sec = (t, l) => l.length ? `<h2>${t}</h2>${sort(l).map(row).join('')}` : '';
+    $('#dlg').className = 'full'; $('#dlg').innerHTML = `<div class="shead"><h2 style="flex:1;align-self:center">Para crianças</h2><button data-do="close" aria-label="Fechar">${ic('x')}</button></div><p class="soft">${E.PARK.name}. Primeiro, o que está mais perto. ${lv ? '' : 'O parque está fechado ou você está vendo outro dia: os tempos são previsão.'}</p><label class="set"><span>Altura da criança menor, em cm<small>Tira do roteiro o que ela não pode ir</small></span><input type="number" id="k-height" data-set="height" inputmode="numeric" min="50" max="210" value="${st.height || ''}"></label>${sec('Brinquedos', R.filter(i => !i.play))}${sec('Parquinhos e bichos', R.filter(i => i.play))}${sec('Shows e personagens', E.SHOWS.filter(i => i.kid))}<p class="cred">Alturas informadas pelos parques em dezembro de 2026. A placa na entrada é a que vale. “Sem fila informada” quer dizer que o parque não publica a espera.</p>`;
+    if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0;
+  }
   const acts = {
+    kids() { st.kids = !st.kids; ps.prev = null; ps.force = null; fitted = null; compute(); toast(st.kids ? 'Agora só o que serve para crianças.' : 'Modo Crianças desligado.', st.kids ? kidList : null, 'Ver lista'); },
+    kidlist() { kidList(); }, passos() { if (rota) stepsOpen(); }, fimrota() { stopRota(); render(); }, rotagoogle() { if (rota) gmaps(rota.at); },
     refresh, close() { }, search() { openSearch(); }, unfocus() { focus = null; render(); },
     esquema() { st.mapa = realMap() ? 'esquema' : 'real'; save(); render(); scrollTo(0, 0); },
     car() {
@@ -535,11 +594,11 @@
       const { lv, shut } = result;
       $('#dlg').className = ''; $('#dlg').innerHTML = `<h2>Como ler o mapa</h2><p class="leg"><b class="pin lo"><b>15</b></b> até 20 min</p><p class="leg"><b class="pin mid"><b>35</b></b> de 21 a 45 min</p><p class="leg"><b class="pin hi"><b>70</b></b> mais de 45 min</p><p class="leg"><b class="pin show"><b>14:30</b></b> próxima sessão de show</p><p class="leg"><b class="pin soft"><b>–</b></b> fechada ou parada</p><p>${st.mapMode === 'hora' ? 'O horário é a previsão de menor fila até o parque fechar. “Já” quer dizer que agora é o melhor momento.' : lv ? 'Com ~ é estimativa, porque o parque não informou. ▲ subindo, ▼ caindo.' : 'O parque está fechado: os números são a média esperada para o dia.'} O anel marca sua próxima parada. A linha liga o número ao lugar exato. Em parque com muita coisa, o menos importante para você vira um pontinho: toque nele ou aproxime o mapa.</p><p>Em Comida e Banheiros aparecem os 10 mais perto; aproxime o mapa para ver todos.</p>${shut.length ? `<p class="note">Fechadas, fora do roteiro: ${shut.map(i => esc(i.short).replace(/\.$/, '')).join(', ')}.</p>` : ''}<div class="act"><button data-do="close">Fechar</button></div>`;
       $('#dlg').showModal();
-    }, demo() { location.search = '?demo=1'; }, exit() { location.href = location.pathname; }, undo() { undo?.(); $('#toast').classList.remove('on'); compute(); }, unforce() { ps.force = null; ps.prev = null; compute(); },
+    }, demo() { location.search = '?demo=1'; }, exit() { location.href = location.pathname; }, undo() { const f = undo; $('#toast').classList.remove('on'); compute(); f?.(); if (f !== kidList) compute(); }, unforce() { ps.force = null; ps.prev = null; compute(); },
     rain() { st.rain = raining() ? 0 : Date.now() + 90 * 60000; ps.force = null; ps.prev = null; compute(); },
     wc() {
       const p = result?.ctx.pos || ENTRANCE, l = E.PARK.wc.map(at => ({ at, m: E.meters(p.at, at) })).sort((a, b) => a.m - b.m).slice(0, 4), near = at => E.RIDES.reduce((a, r) => E.meters(at, r.at) < E.meters(at, a.at) ? r : a);
-      $('#dlg').className = ''; $('#dlg').innerHTML = `<h2>Banheiros mais perto</h2><p class="soft">${gps ? 'Pelo GPS do celular.' : `Contando de ${E.byId[ps.pos] ? esc(E.byId[ps.pos].short) : 'a entrada'}. Use o GPS para acertar.`} Costuma haver bebedouro ao lado.</p>${l.map(x => `<a class="row" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${x.at.join(',')}"><span><b>Perto de ${esc(near(x.at).name)}</b><small>Abrir caminho no Google Maps</small></span><span class="num">${Math.max(1, Math.round(x.m * 1.4 / 65))} <small>min</small></span></a>`).join('')}<div class="act" style="margin-top:18px"><button class="pri" data-do="gps">Usar GPS</button><button data-do="close">Fechar</button></div><p class="cred">Dados © colaboradores do OpenStreetMap.</p>`;
+      $('#dlg').className = ''; $('#dlg').innerHTML = `<h2>Banheiros mais perto</h2><p class="soft">${gps ? 'Pelo GPS do celular.' : `Contando de ${E.byId[ps.pos] ? esc(E.byId[ps.pos].short) : 'a entrada'}. Use o GPS para acertar.`} Costuma haver bebedouro ao lado.</p>${l.map(x => `<button class="row" data-go="${esc(JSON.stringify(['Banheiro', x.at]))}"><span><b>Perto de ${esc(near(x.at).name)}</b><small>Ver o caminho</small></span><span class="num">${Math.max(1, Math.round(x.m * 1.4 / 65))} <small>min</small></span></button>`).join('')}<div class="act" style="margin-top:18px"><button class="pri" data-do="gps">Usar GPS</button><button data-do="close">Fechar</button></div><p class="cred">Dados © colaboradores do OpenStreetMap.</p>`;
       $('#dlg').showModal();
     },
     async share() {
@@ -583,6 +642,7 @@
     const b = e.target.closest('button,[data-ride]'); if (!b) return; const D = b.dataset;
     if (D.cat) { cat = D.cat; return drawFound(); }
     if (b.closest('#dlg')) $('#dlg').close();
+    if (D.go) return go(...JSON.parse(D.go)); if (D.goid) { const i = E.byId[D.goid]; return go(i.short, i.at); }
     if (D.tab === 'mapa' && st.tab === 'mapa' && realMap() && L_) { focus = null; render(); fitPark(); } // tocar de novo em Mapa mostra o parque inteiro
     else if (D.tab) { st.tab = D.tab; save(); render(); scrollTo(0, 0); }
     else if (D.do) acts[D.do]();
@@ -607,7 +667,7 @@
   });
   document.addEventListener('input', e => { if (e.target.id === 'q') { term = e.target.value; drawFound(); } });
   document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('g[data-ride]')) { e.preventDefault(); detail(e.target.dataset.ride); } });
-  document.addEventListener('change', e => { if (e.target.id === 'park') { e.target.blur(); turn++; loading = 0; openPark(e.target.value); save(); compute(); scrollTo(0, 0); return refresh(); } const k = e.target.dataset.set; if (!k) return; st[k] = e.target.type === 'checkbox' ? e.target.checked : k === 'height' ? +e.target.value : k === 'theme' ? e.target.value : e.target.value || '12:30'; ps.prev = null; if (k === 'theme' || k === 'eco') theme(); compute(); if (k === 'eco' && !st.eco) refresh(); });
+  document.addEventListener('change', e => { if (e.target.id === 'park') { e.target.blur(); turn++; loading = 0; openPark(e.target.value); save(); compute(); scrollTo(0, 0); return refresh(); } const k = e.target.dataset.set; if (!k) return; st[k] = e.target.type === 'checkbox' ? e.target.checked : k === 'height' ? +e.target.value : k === 'theme' ? e.target.value : e.target.value || '12:30'; ps.prev = null; if (k === 'theme' || k === 'eco') theme(); if (k === 'kids') { ps.force = null; fitted = null; } compute(); if (e.target.id === 'k-height') kidList(); if (k === 'eco' && !st.eco) refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) swReg?.update().catch(() => { }); if (!document.hidden && !st.eco && Date.now() - liveStamp > 60000) refresh(); });
   addEventListener('online', () => st.eco || refresh());
   setInterval(() => { if (!st.eco && !document.hidden && !$('#dlg').open && !document.activeElement?.matches('input,select')) refresh(); }, 180000);

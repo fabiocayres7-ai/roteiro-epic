@@ -446,6 +446,75 @@
     },
   };
   for (const k in PARKS) for (const i of [...PARKS[k].rides, ...PARKS[k].shows]) { const x = INFO[k][i.short]; if (x) [i.kind, i.thrill, i.about, i.wet] = x; }
+  // ---- Crianças. x(...) = atração infantil que o site dos parques lista sem fila (nw) ou lugar de brincar e ver bichos, sem fila (play).
+  // Alturas: sites do SeaWorld e do Busch Gardens, dezembro de 2026. Só aparecem no modo Crianças e na busca.
+  const x = (id, name, short, land, at, kind, about, o) => ({ ...r(id, name, short, land, at, o?.play ? 0 : 5, 4, 0, 0, STD), extra: 1, kid: 1, nw: 1, kind, thrill: 1, about, ...o });
+  const COMP = 'Com menos de 1,07 m, só com acompanhante de 14 anos ou mais.', PLACA = 'Altura não confirmada: veja a placa na entrada.', LIVRE = { play: 1, dur: 20, rule: 'Sem altura mínima informada.' };
+  const EXTRA = {
+    sea: [
+      x('82608ab8-4d17-42d7-85b9-509d79f48da2', "Elmo's Choo Choo Train", 'Trem do Elmo', 'sesame', [28.40713, -81.46239], 'Trenzinho', 'Trenzinho com sinos e buzinas, no ritmo dos pequenos.', { rule: 'O site informa 0,91 m. Com menos, pergunte na entrada se pode ir com adulto.' }),
+      x('b305abf2-ff2a-4f43-9f8f-a6640c35a999', 'Sunny Day Carousel', 'Carrossel', 'sesame', [28.40731, -81.46187], 'Carrossel', 'Carrossel clássico, ao ar livre. Bebê de colo vai sentado no banco, com adulto.', { rule: COMP }),
+      x('edf2f6f8-2929-46a0-8cbe-008e2068e604', "Abby's Flower Tower", 'Torre da Abby', 'sesame', [28.40747, -81.46317], 'Brinquedo giratório', 'Vasos de flores que sobem devagar e giram.', { rule: COMP }),
+      x('d68f5257-e0fc-4dad-860d-bea80d2c595f', "Slimey's Slider", 'Slimey', 'sesame', [28.407315, -81.4631], 'Brinquedo giratório', 'Barquinho que desliza de um lado para o outro no quintal do Oscar.', { rule: COMP }),
+      x('2d362520-d4e5-4c7c-9aa0-757bacc2a780', 'Cookie Drop', 'Cookie Drop', 'sesame', [28.40685, -81.46272], 'Sobe e desce', 'Pulinhos para cima e para baixo com o Come-Come.', { thrill: 2, rule: 'O site informa duas alturas para ir sozinho, 1,07 m e 1,22 m. Com menos, só com acompanhante de 14 anos ou mais. Confirme na placa.' }),
+      x('0f9aa0e7-5149-45a1-8b3f-f697c1e7ec56', 'Flamingo Paddle Boats', 'Pedalinho', 'sul', [28.40899, -81.46029], 'Pedalinho', 'Pedalinho de flamingo no lago. Pago à parte: de US$ 6 a US$ 12 por 20 minutos.', { dur: 20, rule: 'Sozinho, só com 1,42 m. Com adulto, sem altura mínima.' }),
+      x('81f82e0a-c26b-4ecb-963f-750e33a780ad', 'Rubber Duckie Water Works', 'Água do Patinho', 'sesame', [28.40735, -81.46288], 'Brincar na água', 'Fontes e jatos de água do Ênio. Leve roupa seca.', { ...LIVRE, wet: 2 }),
+      x('826ad2bb-30c0-47f9-b0a3-b72c9a217caa', "Rosita's Harmony Hills", 'Parquinho Rosita', 'sesame', [28.40698, -81.46262], 'Parquinho', 'Lugar de escalar e tocar instrumentos.', LIVRE),
+      x('sea-arraias', 'Stingray Lagoon', 'Arraias', 'norte', [28.41321, -81.46162], 'Bichos', 'Lagoa das arraias, vistas bem de perto.', LIVRE),
+      x('sea-flamingos', 'Flamingo Cove', 'Flamingos', 'norte', [28.41255, -81.46201], 'Bichos', 'Flamingos perto da entrada.', { ...LIVRE, dur: 10 }),
+      x('sea-golfinhos', 'Dolphin Cove', 'Ver golfinhos', 'norte', [28.41351, -81.46136], 'Bichos', 'Piscina dos golfinhos, fora do horário do show.', LIVRE),
+      x('sea-peixeboi', 'Manatee e Turtle Rescue', 'Peixes-boi', 'lendas', [28.41394, -81.45985], 'Bichos', 'Peixes-boi e tartarugas resgatados.', LIVRE),
+      x('sea-pacific', 'Pacific Point Preserve', 'Focas', 'lendas', [28.41113, -81.4591], 'Bichos', 'Leões-marinhos e focas nas pedras.', LIVRE),
+      x('sea-tubarao', 'Shark Encounter', 'Tubarões', 'sul', [28.40976, -81.45963], 'Bichos', 'Aquário dos tubarões, visto por dentro de túneis.', LIVRE),
+    ],
+    bgt: [
+      x('dbda9b38-8edc-4b58-b61e-c500274ed344', 'Grand Caravan Carousel', 'Carrossel', 'pantopia', [28.038116, -82.422677], 'Carrossel', 'Carrossel clássico.', { rule: 'Com menos de 1,07 m, só com acompanhante de 14 anos ou mais, nas fileiras do meio.' }),
+      x('9f6a7141-5ba3-4e72-be77-0862525062bd', 'Ubanga-Banga Bumper Cars', 'Bate-bate', 'congo', [28.038968, -82.423411], 'Bate-bate', 'Carrinhos de bate-bate.', { thrill: 2, rule: 'O site informa 1,07 m. Com menos, pergunte na entrada.' }),
+      x('9f27e4d8-d3fc-4961-bcab-1718d62381e5', 'Gwazi Gliders', 'Gliders', 'marrocos', [28.033781, -82.423653], 'Brinquedo giratório', 'Asinhas que giram perto do chão.', { rule: PLACA }),
+      x('55fa12db-f776-4c8e-b571-a900aa859b55', "Elmo's Safari Go-Round", 'Roda do Elmo', 'safari', [28.03539, -82.425475], 'Carrossel', 'Carrossel pequeno do Elmo.', { rule: PLACA }),
+      x('009278b0-6cda-43a1-bfec-fd25121f77ff', "Zoe-Patra's Hippos of the Nile", 'Hipopótamos', 'safari', [28.035155, -82.425502], 'Brinquedo infantil', 'Brinquedo pequeno dos hipopótamos da Zoe.', { rule: PLACA }),
+      x('f7f19c37-5437-4aaa-a39e-461b910889b5', "Big Bird's Whirly Birdie", 'Garibaldo', 'safari', [28.035265, -82.425813], 'Brinquedo giratório', 'Gira devagar com o Garibaldo.', { rule: PLACA }),
+      x('dbf222d4-6d34-4540-9f40-54f93b07f79d', "The Count's Zambezi Rally", 'Rali do Conde', 'safari', [28.034957, -82.42574], 'Carrinhos', 'Carrinhos do Conde.', { rule: PLACA }),
+      x('6bd05820-0629-4b33-9df9-469e5f4868cb', "Snuffy's Elephant Romp", 'Elefantes', 'safari', [28.035196, -82.425479], 'Brinquedo infantil', 'Passeio de elefantinho.', { rule: PLACA }),
+      x('4112770b-fea6-4ba0-acb6-c7d8a49e2d42', 'Treetop Drop', 'Treetop Drop', 'congo', [28.038998, -82.424847], 'Torre de queda pequena', 'Torre infantil de uns 10 metros.', { thrill: 2, rule: 'Sozinho, com 1,07 m. Entre 0,97 m e 1,07 m, com acompanhante.', min: 97 }),
+    ],
+    mk: [
+      x('273ddb8d-e7b5-4e34-8657-1113f49262a5', 'Prince Charming Regal Carrousel', 'Carrossel', 'fan', [28.420169, -81.581255], 'Carrossel', 'Carrossel clássico atrás do castelo.', { nw: 0, avg: 8 }),
+      x('e76c93df-31af-49a5-8e2f-752c76c937c9', 'Enchanted Tales with Belle', 'Histórias da Bela', 'fan', [28.420991, -81.58093], 'História com a Bela', 'As crianças ajudam a Bela a contar a história. Em inglês.', { nw: 0, avg: 25, dur: 20 }),
+      x('30fe3c64-af71-4c66-a54b-aa61fd7af177', 'Swiss Family Treehouse', 'Casa na árvore', 'adv', [28.418433, -81.582798], 'Casa na árvore', 'Subir e explorar a casa na árvore. Tem muita escada.', { dur: 15 }),
+      x('0f57cecf-5502-4503-8bc3-ba84d3708ace', 'Country Bear Musical Jamboree', 'Ursos cantores', 'front', [28.418786, -81.583722], 'Show de robôs', 'Ursos que cantam músicas da Disney, sentado e no ar-condicionado.', { nw: 0, avg: 10, dur: 12 }),
+      x('d9d12438-d999-4482-894b-8955fdb20ccf', 'Astro Orbiter', 'Astro Orbiter', 'tom', [28.418493, -81.578989], 'Brinquedo giratório', 'Foguetes que giram no alto. A fila anda devagar.', { nw: 0, avg: 25 }),
+      x('f010bc01-b450-4476-a5f3-a5f2813104b2', "Casey Jr. Splash 'N' Soak Station", 'Água do Casey', 'circ', [28.420922, -81.578676], 'Brincar na água', 'Jatos de água do trem do Dumbo. Leve roupa seca.', { wet: 2, dur: 20 }),
+    ],
+    epic: [x('adb664e3-73a0-4fb9-be8f-8bcf52834b93', 'Viking Training Camp', 'Parquinho viking', 'berk', [28.441037, -81.445923], 'Parquinho', 'Lugar grande de escalar, escorregar e correr.', LIVRE)],
+    usf: [
+      x('2cc09dfe-3c19-4cbe-8480-11ab00122c51', "Po's Kung Fu Training Camp", 'Kung Fu Panda', 'dream', [28.478633, -81.466211], 'Parquinho', 'Lugar de brincar do Kung Fu Panda.', LIVRE),
+      x('36f026c7-c9b4-4ccf-9a04-6afac3509d34', "Poppy's Playground", 'Parquinho Poppy', 'dream', [28.478661, -81.466514], 'Parquinho', 'Lugar de brincar dos Trolls.', LIVRE),
+      x('95902d20-daf8-4ea3-bfc1-ed006d815cc3', 'Mama Luna Feline Fiesta', 'Gatos da Luna', 'dream', [28.478567, -81.466877], 'Lugar de brincar', 'Cantinho interativo do Gato de Botas.', { ...LIVRE, dur: 10 }),
+      x('703771a5-04fc-4e37-8cde-1c0e8329238a', "King Harold's Swamp Symphony", 'Pântano do Shrek', 'dream', [28.47828, -81.46692], 'Lugar de brincar', 'Música e brincadeira no pântano do Shrek.', { ...LIVRE, dur: 10 }),
+    ],
+    ioa: [
+      x('391dea99-303d-42a1-aa86-a846d1c1fa1f', 'If I Ran The Zoo', 'Zoo do Dr. Seuss', 'seuss', [28.472643, -81.469677], 'Parquinho', 'Parquinho colorido do Dr. Seuss.', LIVRE),
+      x('f6dba1c6-6f5a-4743-8470-f741ecac555d', 'Camp Jurassic', 'Camp Jurassic', 'jurassic', [28.470134, -81.472736], 'Parquinho', 'Pontes, cavernas e redes. Bom para gastar energia.', { ...LIVRE, dur: 30 }),
+      x('8babd50d-c570-423b-bd53-d040cad3e087', 'Me Ship, The Olive', 'Navio do Popeye', 'toon', [28.470968, -81.471261], 'Parquinho', 'Navio de brincar do Popeye.', LIVRE),
+      x('22dcd29e-d76a-45cd-b44a-dd6350dc3f8a', 'Jurassic Park Discovery Center', 'Dinossauros', 'jurassic', [28.47156, -81.47265], 'Exposição', 'Dinossauros e jogos, no ar-condicionado.', { ...LIVRE, indoorX: 1 }),
+    ],
+    ep: [
+      x('7969166f-feef-4350-b26e-6a6c745528f4', 'SeaBase Aquarium', 'Aquário', 'nat', [28.375098, -81.551211], 'Bichos', 'Aquário grande, com peixes-boi. No ar-condicionado.', { dur: 20, indoorX: 1 }),
+      x('3e5f26ee-c02d-47fd-891e-5e4479073444', 'ImageWorks', 'ImageWorks', 'cel', [28.372774, -81.551121], 'Jogos', 'Jogos de som e imagem na saída do Figment.', { dur: 15, indoorX: 1 }),
+    ],
+    ak: [
+      x('bc997600-fcc0-4f6f-b908-a1419b26cfd8', 'The Oasis Exhibits', 'Bichos do Oasis', 'oasis', [28.355965, -81.59014], 'Bichos', 'Trilha com bichos logo na entrada.', { dur: 15 }),
+      x('4d27b0d7-2b0a-4569-90fa-e79f117ec7ef', 'Discovery Island Trails', 'Trilha da árvore', 'disc', [28.358103, -81.591115], 'Bichos', 'Trilha com bichos em volta da Árvore da Vida.', { dur: 15 }),
+    ],
+  };
+  // atrações que já estavam no app e servem para os pequenos
+  const KID = {
+    epic: ['Mario Kart', 'Yoshi', 'Fyre Drill', 'Carousel', 'Bowser Jr.', 'Toothless'], usf: ['Villain-Con', 'E.T.', 'Expresso', 'Trolls', 'Kang & Kodos', 'Minions'], ioa: ['Gato', 'Trolley', 'One Fish', 'Caro-Seuss-el', 'Pteranodon', 'Expresso'],
+    sea: ['Grover'], bgt: ['Trem', 'Teleférico', 'Air Grover'], mk: ['Jungle Cruise', 'Peter Pan', 'Pooh', 'Buzz', 'Piratas', 'Small World', 'Dumbo', 'Barnstormer', 'Speedway', 'Pequena Sereia', 'PhilharMagic', 'Xícaras', 'Aladdin', 'PeopleMover', 'Laugh Floor', 'Tiki Room', 'Trem', 'Mickey', 'Cinderela'],
+    ep: ['Remy', 'Frozen', 'Land', 'Turtle Talk', 'Figment', 'Bola', 'Nemo', 'México', 'Moana', 'Anna e Elsa', 'Mickey'], hs: ['Mickey', 'Toy Story', 'Saucers', 'Olaf', 'Mickey e Minnie', 'Slinky'], ak: ['Safári', "Na'vi", 'Bluey', 'Zootopia', 'Trem', 'Gorilas', 'Tigres', 'Mickey'],
+  }, ADULT = ['Bourne', 'Horror Make-Up', 'Candlelight'];
+  for (const k in PARKS) { for (const i of PARKS[k].rides) i.kid = KID[k].includes(i.short); for (const i of PARKS[k].shows) i.kid = !ADULT.includes(i.short); PARKS[k].rides.push(...(EXTRA[k] || [])); }
   // Atrações cobertas do começo ao fim, para o modo chuva.
   const INDOOR = {
     epic: ['Ministry', 'Mario Kart', 'Monsters', 'Bowser Jr.', 'Untrainable Dragon', 'Cirque Arcanus'],
@@ -470,6 +539,6 @@
   };
   // Banheiros: © colaboradores do OpenStreetMap (ODbL), dezembro de 2026.
   const WC = {"epic": [[28.44243, -81.4475], [28.44277, -81.44815], [28.44094, -81.44493], [28.4396, -81.44841], [28.43996, -81.4456], [28.44044, -81.44977], [28.43914, -81.44851], [28.44206, -81.44713], [28.43827, -81.44544]], "usf": [[28.47712, -81.46954], [28.4782, -81.46937], [28.47955, -81.47008], [28.48031, -81.4675], [28.47858, -81.46795], [28.47781, -81.46708], [28.47562, -81.46714], [28.47552, -81.46643], [28.47951, -81.4701], [28.47558, -81.46928], [28.47637, -81.46798], [28.47991, -81.46879]], "ioa": [[28.4734, -81.4718], [28.47036, -81.47033], [28.47109, -81.46926], [28.47223, -81.46946], [28.47339, -81.46951], [28.47255, -81.47047], [28.47335, -81.47175], [28.47246, -81.46827], [28.46962, -81.47084], [28.4704, -81.47351], [28.47142, -81.47356], [28.47261, -81.47293]], "sea": [[28.41157, -81.46251], [28.40969, -81.46005], [28.4123, -81.46006], [28.40781, -81.46213], [28.40935, -81.46401], [28.40962, -81.46415], [28.41316, -81.46138], [28.40833, -81.45944], [28.40843, -81.46248], [28.40867, -81.46354], [28.41115, -81.46218], [28.40773, -81.45956], [28.41096, -81.46068], [28.41033, -81.46064], [28.40679, -81.46242], [28.40932, -81.46468], [28.41245, -81.46111], [28.41137, -81.4605], [28.40709, -81.46201], [28.41137, -81.46385]], "bgt": [[28.0339, -82.42106], [28.03302, -82.42206], [28.03445, -82.41996], [28.03381, -82.42219], [28.03391, -82.42138], [28.03904, -82.42339], [28.03669, -82.42567], [28.03478, -82.42568], [28.03605, -82.42172], [28.03324, -82.42137], [28.03449, -82.4184], [28.03731, -82.42311], [28.03731, -82.42284], [28.03332, -82.4242]], "mk": [[28.41692, -81.58176], [28.41864, -81.58289], [28.418, -81.58474], [28.41785, -81.58066], [28.42104, -81.57849], [28.4186, -81.58444], [28.41888, -81.57955], [28.41784, -81.58157], [28.41974, -81.58014], [28.41979, -81.58509], [28.4208, -81.5813], [28.41957, -81.58561], [28.41849, -81.58426], [28.4163, -81.58067], [28.41771, -81.5866], [28.41841, -81.57821], [28.42154, -81.5804], [28.42053, -81.58253], [28.42047, -81.57769]], "ep": [[28.37078, -81.54687], [28.36744, -81.55031], [28.36987, -81.55319], [28.37209, -81.54783], [28.37353, -81.55204], [28.37497, -81.54646], [28.37562, -81.5512], [28.37106, -81.55211], [28.36833, -81.552], [28.36809, -81.54734], [28.37081, -81.55187], [28.36719, -81.54891], [28.36715, -81.54795], [28.37182, -81.548], [28.37163, -81.54708], [28.3762, -81.54854], [28.37361, -81.55], [28.37525, -81.5499], [28.37447, -81.54854], [28.37642, -81.5508], [28.37362, -81.55051], [28.37363, -81.54827], [28.36729, -81.5498], [28.36757, -81.54691], [28.37297, -81.55152], [28.37565, -81.54892], [28.37527, -81.54894], [28.36873, -81.55373], [28.37201, -81.55036]], "hs": [[28.35527, -81.55922], [28.35777, -81.56122], [28.3564, -81.56111], [28.35652, -81.55995], [28.35813, -81.55935], [28.35789, -81.55844], [28.35555, -81.56222], [28.35432, -81.56115], [28.3545, -81.56235], [28.3582, -81.55966], [28.35672, -81.56109], [28.35601, -81.55903], [28.35919, -81.5607], [28.36055, -81.55912], [28.3593, -81.55981], [28.36013, -81.56091]], "ak": [[28.36506, -81.5887], [28.35601, -81.58887], [28.35531, -81.58964], [28.35747, -81.59157], [28.35546, -81.59045], [28.35882, -81.59178], [28.35685, -81.58723], [28.35938, -81.58938], [28.35698, -81.5896], [28.35875, -81.59051], [28.3591, -81.58924], [28.35864, -81.58821], [28.35598, -81.58778], [28.35541, -81.59126], [28.35771, -81.59257]]};
-  for (const k in PARKS) { PARKS[k].wc = WC[k]; for (const i of [...PARKS[k].rides, ...PARKS[k].shows]) { i.indoor = INDOOR[k].includes(i.short); i.bag = BAG[k][i.short] || 0; } }
+  for (const k in PARKS) { PARKS[k].wc = WC[k]; for (const i of [...PARKS[k].rides, ...PARKS[k].shows]) { i.indoor = i.extra ? !!i.indoorX : INDOOR[k].includes(i.short); i.bag = i.extra ? 0 : BAG[k][i.short] || 0; } }
   if (typeof module !== 'undefined') module.exports = PARKS; else root.PARKS = PARKS;
 })(this);

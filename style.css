@@ -128,3 +128,13 @@ body[data-eco="1"] .hero{padding:14px 0 20px;background:#000}body[data-eco="1"] 
 .bara .ic{width:18px;height:18px;vertical-align:-3px;margin-right:6px}.row>.pic{height:56px}
 .wx{display:grid;grid-template-columns:50px 24px 1fr 40px 62px;gap:10px;align-items:center;min-height:44px;padding:4px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}.wx small{display:block;line-height:1.2}.wx>:last-child{text-align:right}.wx.on{background:var(--field);border-radius:10px;color:var(--link);font-weight:700}
 dialog .chips .ic{width:16px;height:16px;margin-left:6px;vertical-align:-2px}
+
+/* caminho a pé e modo Crianças */
+.nextw{display:grid;grid-template-columns:1fr auto;gap:8px}.ir{display:grid;place-items:center;align-content:center;gap:2px;width:84px;font-size:13px;font-weight:700;border-radius:16px;background:#1d4ed8;color:#fff;box-shadow:var(--sh)}
+.rota .pic{background:#1d4ed8;color:#fff}.rota .pic .ic{width:32px;height:32px}.rota b{font-size:18px}.rota>button{padding:8px 10px;font-weight:600;flex:none}.rota>button:last-child{background:none;padding:8px 2px}
+.curva{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#1d4ed8;color:#fff;border:2px solid #fff;font:800 12px/1 system-ui;box-shadow:0 1px 4px #0006}.curva.ok{opacity:.4}
+.sai,.fim{width:18px;height:18px;border-radius:50%;background:#fff;border:5px solid #1d4ed8}.fim{width:20px;height:20px;border-color:var(--accent)}
+.me{position:relative}.me i{position:absolute;inset:-17px;pointer-events:none}.me i::before{content:"";position:absolute;left:50%;top:0;translate:-50%;border:7px solid transparent;border-top:0;border-bottom:12px solid #2563eb}
+.passos{list-style:none;margin:14px 0;padding:0}.passos li{display:flex;gap:14px;align-items:center;min-height:52px;padding:8px 0;border-bottom:1px solid var(--line)}.passos .ic{width:28px;height:28px;color:light-dark(#1d4ed8,#93b4ff)}.passos small{display:block}.passos .ok{opacity:.45}
+.lk{background:none;min-height:32px;padding:2px 0;color:var(--link);font-weight:600;text-decoration:underline;margin-right:14px}.row .num small:only-child{font-size:12px;max-width:74px}
+.mapa:has(.rota) .mside{display:none}
