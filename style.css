@@ -138,3 +138,7 @@ dialog .chips .ic{width:16px;height:16px;margin-left:6px;vertical-align:-2px}
 .passos{list-style:none;margin:14px 0;padding:0}.passos li{display:flex;gap:14px;align-items:center;min-height:52px;padding:8px 0;border-bottom:1px solid var(--line)}.passos .ic{width:28px;height:28px;color:light-dark(#1d4ed8,#93b4ff)}.passos small{display:block}.passos .ok{opacity:.45}
 .lk{background:none;min-height:32px;padding:2px 0;color:var(--link);font-weight:600;text-decoration:underline;margin-right:14px}.row .num small:only-child{font-size:12px;max-width:74px}
 .mapa:has(.rota) .mside{display:none}
+ul.menu{list-style:none;margin:0 0 14px;padding:0}ul.menu li{display:flex;gap:14px;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}ul.menu b{white-space:nowrap}
+dialog h3{font-size:18px;margin:18px 0 6px}dl.antes{margin:0 0 14px}dl.antes dt{font-weight:600;margin-top:10px}dl.antes dd{margin:0}
+details.dicas{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 14px;margin-top:14px}details.dicas summary{font-weight:600;padding:11px 0;cursor:pointer}details.dicas p{padding-bottom:4px}
+#dlg h2{overflow-wrap:anywhere}ul.menu span{flex:1 1 0;min-width:0;overflow-wrap:anywhere}ul.menu li>b{flex:none}

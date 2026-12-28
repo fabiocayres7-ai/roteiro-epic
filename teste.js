@@ -67,3 +67,14 @@ for (const k in E.PARKS) {
   assert(none.size <= 2, k + ' sem caminho: ' + [...none]); if (none.size) console.log('  sem caminho em', k + ':', [...none].join(', '));
 }
 console.log('Caminhos: OK');
+// cardápios, lockers e dicas: nomes que existem no app, e nada sem lugar ou sem fonte
+global.window = {}; require('./lugares.js'); require('./cardapios.js'); require('./antes.js');
+for (const k in E.PARKS) {
+  E.use(k); const pl = window.LUGARES[k].filter(x => x[0] === 'c').map(x => x[1]), C = window.CARDAPIOS[k], sh = E.RIDES.map(r => r.short);
+  assert(C.length >= 8 && new Set(C.map(c => c[0])).size === C.length, 'cardápios de ' + k);
+  for (const c of C) { assert(pl.includes(c[0]) !== !!c[5], k + ': lugar de ' + c[0]); assert('bml'.includes(c[1]) && c[2], c[0]); for (const x of (c[2] + ';' + c[3]).split(';')) assert(x.length < 100 && !/\$|\d,\d+$/.test(x), c[0] + ': ' + x); }
+  for (const a in window.ANTES[k]) assert(a === '*' || sh.includes(a), k + ': atração ' + a);
+  for (const r of E.RIDES) if ([2, 4].includes(r.bag)) assert(/^Sim/.test(window.ANTES[k][r.short].d), 'detector em ' + r.short);
+  assert(window.DICAS[k].every(d => d[2] && /^https:/.test(d[3])), 'dicas de ' + k);
+}
+console.log('Cardápios, lockers e dicas: OK');
