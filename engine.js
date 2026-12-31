@@ -59,6 +59,13 @@
     }
     return Math.round(w + delay);
   }
+  // fila individual sem tempo informado: só uma faixa sobre a fila normal, provisória (médias de Paris e guias). Não entra no roteiro.
+  // r.sr: 1 = costuma ter, 2 = só às vezes (sem estimativa). r.srf = faixa própria do brinquedo, quando houver medições
+  function singleRange(r, l) {
+    if (r.sr !== 1 || !l || l.status !== 'OPERATING' || !l.sq || l.single != null || !(l.wait >= 15)) return null;
+    const [a, b] = r.srf || [.25, .75], r5 = v => Math.round(v / 5) * 5, lo = Math.max(5, r5(l.wait * a));
+    return [lo, Math.max(lo + 5, r5(l.wait * b))];
+  }
   function run(order, ctx) {
     let t = ctx.start, pos = ctx.pos, cost = 0; const stops = [], missed = [];
     for (const it of order) {
@@ -163,7 +170,7 @@
     }
     return out;
   }
-  const api = { PARKS, readWx, rainSpans, use, times, MEAL, walk, meters, typical, mean, wait, plan, forecast, liveCrowd, run };
+  const api = { PARKS, readWx, rainSpans, use, times, MEAL, walk, meters, typical, mean, wait, singleRange, plan, forecast, liveCrowd, run };
   use('epic');
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(this);

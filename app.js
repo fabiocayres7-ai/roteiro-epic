@@ -48,7 +48,7 @@
     for (const x of j.liveData || []) {
       if (!E.byId[x.id]) continue;
       const q = x.queue || {}, n = v => Number.isFinite(v?.waitTime) ? v.waitTime : null;
-      out[x.id] = { status: x.status, wait: n(q.STANDBY), single: n(q.SINGLE_RIDER), express: n(q.PAID_STANDBY) };
+      out[x.id] = { status: x.status, wait: n(q.STANDBY), single: n(q.SINGLE_RIDER), sq: !!q.SINGLE_RIDER, express: n(q.PAID_STANDBY) };
       const ll = q.PAID_RETURN_TIME || q.RETURN_TIME; if (ll && E.PARK.disney) out[x.id].ll = readLL(ll, !!q.PAID_RETURN_TIME);
       for (const s of x.showtimes || []) { if (!s.startTime) continue; const t = parkTime(new Date(s.startTime)); ((sh[t.date] ??= {})[x.id] ??= []).push(t.min); }
     }
@@ -63,7 +63,7 @@
   const get = async p => { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000); try { const r = await fetch(API + E.PARK.api + '/' + p, { cache: 'no-store', signal: c.signal }); if (!r.ok) throw Error(r.status); return await r.json(); } finally { clearTimeout(t); } };
   function demoLive() {
     const d = today(), f = [.35, 1.1, .8, 1.3, .6, 1, 1.4, .7, 1.2, 1, 1, .8, 1, .5, 1.1, .9, 1.2, .7]; live = {};
-    E.RIDES.forEach((r, i) => live[r.id] = { status: i === 1 ? 'DOWN' : 'OPERATING', wait: i === 1 ? null : Math.round(E.typical(r, now().min, d) * f[i % f.length] / 5) * 5, single: r.sr && i !== 1 ? 10 : null, express: null, ll: r.ll ? { paid: r.ll === 2, end: i === 4, t: i === 4 ? null : Math.min(1290, now().min + 25 + i * 35 % 400), usd: r.ll === 2 ? 20 : null } : null });
+    E.RIDES.forEach((r, i) => live[r.id] = { status: i === 1 ? 'DOWN' : 'OPERATING', wait: i === 1 ? null : Math.round(E.typical(r, now().min, d) * f[i % f.length] / 5) * 5, single: r.sr && i !== 1 && i % 2 === 0 ? 10 : null, sq: !!r.sr, express: null, ll: r.ll ? { paid: r.ll === 2, end: i === 4, t: i === 4 ? null : Math.min(1290, now().min + 25 + i * 35 % 400), usd: r.ll === 2 ? 20 : null } : null });
     liveStamp = Date.now();
   }
   async function refresh() {
@@ -468,7 +468,7 @@
       <label class="set"><span>Menor altura do grupo, em cm<small>Tira do roteiro o que essa pessoa não pode ir. Vazio: todos têm 1,38 m ou mais</small></span><input type="number" id="s-height" data-set="height" inputmode="numeric" min="50" max="210" value="${st.height || ''}"></label>
       ${chk('kids', 'Modo Crianças', 'Mapa, roteiro e filas só com o que serve para os pequenos, incluindo parquinhos e brinquedos que não informam fila')}
       ${chk('early', 'Entrada antecipada', 'Para hóspedes dos hotéis da Universal ou da Disney com o benefício. Nem todas as atrações abrem mais cedo')}
-      ${chk('sr', 'Aceito fila individual', 'O grupo se separa e anda mais rápido. Usa o tempo quando o parque informa')}
+      ${chk('sr', 'Aceito fila individual', 'O grupo se separa e costuma esperar menos. Sem o tempo do parque, mostra uma estimativa, que não muda o roteiro')}
       ${chk('express', 'Tenho fila expressa', 'Express Pass na Universal, Quick Queue no SeaWorld e no Busch Gardens. Usa o tempo quando o parque informa. Na Disney não muda o roteiro: o Lightning Lane tem hora marcada')}
       <label class="set"><span>Hora de comer<small>Reserva 45 minutos</small></span><input type="time" id="s-meal" data-set="meal" value="${esc(st.meal)}"></label>
       <h2>Onde você está</h2><p class="soft">${gps ? 'Usando o GPS do celular.' : lastPos ? `Contando a partir de ${esc(lastPos.short)}.` : 'Contando a partir da entrada.'}</p>
@@ -521,9 +521,13 @@
   }
   function delFix(id) { const old = st.fix; st.fix = old.filter(f => f.id !== id); compute(); return () => { st.fix = old; }; }
   function saveCar() { const v = i => $('#c-' + i).value.trim(); st.car = { g: v('g'), a: v('a'), f: v('f'), n: v('n'), at: st.car?.at || null, when: now() }; }
+  // fila individual: o tempo do parque aparece sempre; a estimativa, só para quem ligou a opção em Ajustes
+  const srNow = (r, w) => { const l = result.ctx.live?.[r.id]; return !r.sr || !result.lv || !w || w.off || w.free || !l ? {} : { t: l.single, f: st.sr ? E.singleRange(r, l) : null }; };
+  const srRow = (r, w) => { const { t, f } = srNow(r, w); return t != null ? `, individual ${t} min` : f ? `, individual: estimativa de ${f[0]} a ${f[1]} min` : ''; };
+  const srBox = (r, w) => { const { t, f } = srNow(r, w); return t != null ? `<p><b>Fila individual: ${t} min.</b> O grupo se separa.</p>` : f ? `<p><b>Fila individual: estimativa de ${f[0]} a ${f[1]} min.</b> O parque não informa este tempo. Confira na entrada: o grupo se separa, e a fila pode fechar sem aviso.</p>` : r.sr === 2 && !w?.off ? '<p>Fila individual só às vezes. Pergunte na entrada.</p>' : ''; };
   function rideRow(r) {
     const w = waitNow(r), b = best(r), d = doneToday().includes(r.id), v = w ? w.w : Math.round(E.mean(r, result.ctx));
-    const l = result.ctx.live?.[r.id], sr = result.lv && l?.single != null && !w.off ? `, individual ${l.single} min` : '';
+    const sr = srRow(r, w);
     const tip = w?.off ? '' : b && b.w <= v * .7 && v >= 20 ? `, melhor às ${hm(b.t)} (${b.w} min)` : '';
     return `<button class="row ${d ? 'done' : ''}" data-ride="${r.id}">${thumb(r)}<span><b>${esc(r.name)}</b><small>${E.LANDS[r.land].name}${trend(r)}${sr}${tip}${w?.free ? '' : w?.est ? ', estimativa' : ''}</small>${norm(r, w)}${llTxt(r)}</span><span class="num ${w?.off || (!w && r.nw) ? 'soft' : cls(v)}">${w?.off || w?.free ? `<small>${w.off || w.free}</small>` : r.nw ? '<small>sem fila informada</small>' : `${v} <small>min</small>`}</span></button>`;
   }
@@ -564,7 +568,7 @@
     else if (r.show) body = `<p class="soft">${E.LANDS[r.land].name}</p>${tags}<p><b>Sessões:</b> ${E.times(r, result.ctx).map(hm).join(', ') || 'horário ainda não publicado'}</p>`;
     else {
       const f = E.forecast(r, result.ctx, result.lv ? result.ctx.now : 0), mx = Math.max(...f.map(x => x.w), 1), b = best(r);
-      body = `<p class="soft">${E.LANDS[r.land].name}</p>${nowTxt}${tags}<p class="${r.rule ? '' : 'soft'}">${r.rule ? `<b>Altura:</b> ${r.rule}` : r.min ? `Altura mínima ${(r.min / 100).toFixed(2).replace('.', ',')} m.` : 'Sem altura mínima informada.'}${r.max ? ` Máxima ${(r.max / 100).toFixed(2).replace('.', ',')} m.` : ''}${r.sr ? ' Costuma ter fila individual.' : ''}</p>${before(r)}${llBox(r)}${w?.off || r.nw ? '' : b ? `<p><b>Melhor hora: ${b.now ? 'agora, não deve cair mais hoje' : `perto das ${hm(b.t)}, uns ${b.w} min`}.</b></p><p class="soft">Previsão por hora</p>` : ''}${(r.nw ? [] : f).map(x => `<div class="bar"><span>${hm(x.t)}</span><span class="${cls(x.w)}"><i style="width:${Math.max(2, x.w / mx * 100)}%"></i></span><span>${x.w} min</span></div>`).join('')}`;
+      body = `<p class="soft">${E.LANDS[r.land].name}</p>${nowTxt}${tags}<p class="${r.rule ? '' : 'soft'}">${r.rule ? `<b>Altura:</b> ${r.rule}` : r.min ? `Altura mínima ${(r.min / 100).toFixed(2).replace('.', ',')} m.` : 'Sem altura mínima informada.'}${r.max ? ` Máxima ${(r.max / 100).toFixed(2).replace('.', ',')} m.` : ''}${r.sr === 1 ? ' Costuma ter fila individual.' : ''}</p>${srBox(r, w)}${before(r)}${llBox(r)}${w?.off || r.nw ? '' : b ? `<p><b>Melhor hora: ${b.now ? 'agora, não deve cair mais hoje' : `perto das ${hm(b.t)}, uns ${b.w} min`}.</b></p><p class="soft">Previsão por hora</p>` : ''}${(r.nw ? [] : f).map(x => `<div class="bar"><span>${hm(x.t)}</span><span class="${cls(x.w)}"><i style="width:${Math.max(2, x.w / mx * 100)}%"></i></span><span>${x.w} min</span></div>`).join('')}`;
     }
     $('#dlg').className = ''; $('#dlg').innerHTML = `${st.eco ? '' : ph.length > 1 ? `<div class="gal">${ph.map(p => `<img src="img/f/${p.f}.jpg" alt="${esc(r.name)}">`).join('')}</div>` : r.extra && !ph.length ? '' : `<img class="cover" src="${art(r)}" alt="">`}<h2>${esc(r.name)}</h2>${body}<div class="act" style="margin-top:18px">${d ? `<button class="pri" data-undo="${id}">Quero repetir</button>` : `${result.lv ? `<button class="pri" data-done="${id}">Já fui</button>` : ''}${r.meal ? '' : `<button data-goid="${id}">Como chegar</button><button data-force="${id}">${result.lv ? 'Ir agora' : 'Começar por aqui'}</button>`}`}<button data-do="close">Fechar</button></div>${st.eco ? '' : ph.length ? `<p class="cred">${ph.map(credit).join('. ')}.</p>` : r.meal || r.extra ? '' : '<p class="cred">Ilustração feita com IA.</p>'}`;
     if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0;

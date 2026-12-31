@@ -53,6 +53,19 @@ E.use('sea'); assert.deepEqual(E.times(E.SHOWS[0], { showTimes: {} }), []); asse
 assert.deepEqual(Object.keys(E.PARKS).filter(k => E.PARKS[k].busy), ['usf', 'sea', 'bgt']);
 for (const k of ['usf', 'sea', 'bgt']) { E.use(k); const r = E.RIDES[0], D = { open: 540, close: 1320 }, B = { ...D, busy: E.PARK.busy }; assert.equal(E.PARK.busy.length, 8); assert(E.typical(r, 960, B) > E.typical(r, 960, D) && E.mean(r, { crowd: 1.45, day: B }) > E.mean(r, { crowd: 1.45, day: D })); assert.equal(E.typical(r, 960, { ...D, busy: null }), E.typical(r, 960, D)); }
 console.log('Nove parques: OK');
+// fila individual: faixa só quando a fonte lista a fila sem tempo; nunca muda o roteiro
+{
+  E.use('epic'); const r = E.RIDES.find(x => x.short === 'Stardust'), l = o => ({ status: 'OPERATING', wait: 60, single: null, sq: true, ...o });
+  assert.deepEqual(E.singleRange(r, l()), [15, 45]); assert.deepEqual(E.singleRange(r, l({ wait: 15 })), [5, 10]); assert.deepEqual(E.singleRange({ ...r, srf: [.5, .6] }, l({ wait: 100 })), [50, 60]);
+  for (const o of [{ single: 20 }, { status: 'DOWN' }, { status: 'CLOSED' }, { sq: false }, { wait: null }, { wait: 10 }]) assert.equal(E.singleRange(r, l(o)), null, JSON.stringify(o));
+  assert.equal(E.singleRange(r, undefined), null); for (let w = 15; w <= 300; w += 5) { const [a, b] = E.singleRange(r, l({ wait: w })); assert(a >= 5 && a < b && b <= w); }
+  const c = { ...base, now: 800, live: { [r.id]: l() }, liveAt: 800, liveCrowd: 1 };
+  for (const t of [800, 860, 1000]) assert.equal(E.wait(r, t, { ...c, sr: true }), E.wait(r, t, c), 'estimativa não entra no roteiro');
+  assert.equal(E.wait(r, 800, { ...c, sr: true, live: { [r.id]: l({ single: 20 }) } }), 20); assert.equal(E.wait(r, 800, { ...c, live: { [r.id]: l({ single: 20 }) } }), 60);
+  E.use('hs'); const rise = E.RIDES.find(x => x.short === 'Rise'); assert.equal(rise.sr, 2); assert.equal(E.singleRange(rise, l()), null);
+  E.use('ak'); assert(!E.RIDES.some(x => x.sr), 'Everest não tem mais fila individual');
+}
+console.log('Fila individual: OK');
 // modo chuva, lockers e banheiros
 for (const k in E.PARKS) { E.use(k); assert(E.PARK.wc.length >= 5 && E.PARK.wc.every(w => E.meters(w, E.PARK.entrance) < 1300), 'banheiros em ' + k); }
 E.use('ioa'); assert.equal(E.RIDES.find(r => r.short === 'Hulk').bag, 2); assert(E.RIDES.find(r => r.short === 'Homem-Aranha').indoor && !E.RIDES.find(r => r.short === 'Hulk').indoor);
