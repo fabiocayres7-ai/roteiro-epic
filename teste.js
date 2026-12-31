@@ -42,13 +42,16 @@ for (const k in E.PARKS) {
     assert(E.meters(i.at, P.entrance) < 1200, `${k}: ${i.short} longe demais da entrada`);
   }
   assert.equal(new Set(all.map(i => i.short)).size, all.length, 'nome curto repetido em ' + k);
-  const c = { ...base, crowd: 1.45, day: { open: 540, close: 1320 }, start: 540, now: 540, pos: { land: P.first, at: P.entrance } }, its = E.ITEMS.filter(i => i.pri && (!i.off || i.from) && !(i.show && !i.times?.length)).map(i => ({ ...i, p: i.pri }));
+  const c = { ...base, crowd: 1.45, day: { open: 540, close: 1320, busy: P.busy }, start: 540, now: 540, pos: { land: P.first, at: P.entrance } }, its = E.ITEMS.filter(i => i.pri && (!i.off || i.from) && !(i.show && !i.times?.length)).map(i => ({ ...i, p: i.pri }));
   const lv = Object.fromEntries(E.RIDES.map(r => [r.id, { status: 'OPERATING', wait: r.avg }])), t0 = Date.now(), p = E.plan(its, { ...c, live: lv, liveAt: 540 }, { alts: true }), ms = Date.now() - t0;
   show(`${P.name} (${ms} ms)`, p); assert(!p.missed.some(m => m.p === 2), 'imperdível fora do dia em ' + k); assert(p.alts.every(q => q.p.cost >= p.cost));
   assert.equal(p.stops.filter(x => x.it.meal).length, 1);
 }
 // show que a fonte não lista no dia não pode usar o horário de referência
 E.use('sea'); assert.deepEqual(E.times(E.SHOWS[0], { showTimes: {} }), []); assert.equal(E.times(E.SHOWS[0], {}).length, 3);
+// correção de dia cheio: só nos três parques em que ela diminuiu o erro
+assert.deepEqual(Object.keys(E.PARKS).filter(k => E.PARKS[k].busy), ['usf', 'sea', 'bgt']);
+for (const k of ['usf', 'sea', 'bgt']) { E.use(k); const r = E.RIDES[0], D = { open: 540, close: 1320 }, B = { ...D, busy: E.PARK.busy }; assert.equal(E.PARK.busy.length, 8); assert(E.typical(r, 960, B) > E.typical(r, 960, D) && E.mean(r, { crowd: 1.45, day: B }) > E.mean(r, { crowd: 1.45, day: D })); assert.equal(E.typical(r, 960, { ...D, busy: null }), E.typical(r, 960, D)); }
 console.log('Nove parques: OK');
 // modo chuva, lockers e banheiros
 for (const k in E.PARKS) { E.use(k); assert(E.PARK.wc.length >= 5 && E.PARK.wc.every(w => E.meters(w, E.PARK.entrance) < 1300), 'banheiros em ' + k); }

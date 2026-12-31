@@ -29,14 +29,16 @@
     return Math.max(1, Math.round(m * (PARK.hub ? 1.25 : 1.4) / 65));
   }
   function typical(r, t, day) {
-    const { open, close } = day, L = close - open;
+    const { open, close, busy } = day, L = close - open, c = busy ? r.curve.map((v, i) => v * busy[i]) : r.curve;
     const xs = [open, open + 60, open + 120, open + L * .33, open + L * .52, open + L * .7, close - 120, close - 30];
     for (let i = 1; i < xs.length; i++) if (xs[i] <= xs[i - 1]) xs[i] = xs[i - 1] + 1;
-    if (t <= xs[0]) return r.avg * r.curve[0];
-    for (let i = 1; i < xs.length; i++) if (t <= xs[i]) return r.avg * (r.curve[i - 1] + (r.curve[i] - r.curve[i - 1]) * (t - xs[i - 1]) / (xs[i] - xs[i - 1]));
-    return r.avg * r.curve[7];
+    if (t <= xs[0]) return r.avg * c[0];
+    for (let i = 1; i < xs.length; i++) if (t <= xs[i]) return r.avg * (c[i - 1] + (c[i] - c[i - 1]) * (t - xs[i - 1]) / (xs[i] - xs[i - 1]));
+    return r.avg * c[7];
   }
-  // ctx: {day:{open,close,early}, crowd, live:{id:{status,wait,single,express}}, liveAt, now, sr, express, showTimes}
+  // média esperada no dia: com a correção de dia cheio, quando houver
+  const mean = (r, ctx) => r.avg * ctx.crowd * (ctx.day.busy ? ctx.day.busy.reduce((a, b) => a + b, 0) / 8 : 1);
+  // ctx: {day:{open,close,early,busy}, crowd, live:{id:{status,wait,single,express}}, liveAt, now, sr, express, showTimes}
   function liveCrowd(ctx) {
     if (!ctx.live) return ctx.crowd;
     const q = RIDES.map(r => { const l = ctx.live[r.id]; return l && l.status === 'OPERATING' && l.wait != null && r.avg >= 20 ? (l.wait + 5) / (typical(r, ctx.liveAt, ctx.day) + 5) : null; }).filter(x => x != null).sort((a, b) => a - b);
@@ -161,7 +163,7 @@
     }
     return out;
   }
-  const api = { PARKS, readWx, rainSpans, use, times, MEAL, walk, meters, typical, wait, plan, forecast, liveCrowd, run };
+  const api = { PARKS, readWx, rainSpans, use, times, MEAL, walk, meters, typical, mean, wait, plan, forecast, liveCrowd, run };
   use('epic');
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(this);

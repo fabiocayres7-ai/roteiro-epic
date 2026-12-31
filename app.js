@@ -134,11 +134,11 @@
   const crowdOf = d => ps.crowd[d] ?? (isBusy(d) ? 1.45 : 1);
 
   function context(d) {
-    const t = now(), day = (demo ? today() : days[d]) || { open: 600, close: 1260 }, lv = isLive();
+    const t = now(), crowd = crowdOf(d), day = { ...((demo ? today() : days[d]) || { open: 600, close: 1260 }), busy: crowd >= 1.45 ? E.PARK.busy : null }, lv = isLive();
     const fresh = lv && live && Date.now() - liveStamp < 90 * 60000, start = lv ? t.min : (d === t.date && t.min > day.open ? t.min : st.early && day.early || day.open);
     const last = E.byId[ps.pos], pos = lv && gps ? nearest(gps) : lv && last ? last : ENTRANCE;
     const [h, m] = (st.meal || '12:30').split(':').map(Number);
-    return { day, start, now: t.min, pos, meal: h * 60 + m, crowd: crowdOf(d), live: fresh ? live : null, liveAt: t.min - (Date.now() - liveStamp) / 60000, sr: st.sr, express: st.express, showTimes: shows[d] };
+    return { day, start, now: t.min, pos, meal: h * 60 + m, crowd, live: fresh ? live : null, liveAt: t.min - (Date.now() - liveStamp) / 60000, sr: st.sr, express: st.express, showTimes: shows[d] };
   }
   function nearest(p) { const best = E.RIDES.reduce((a, r) => E.meters(p, r.at) < E.meters(p, a.at) ? r : a); return { land: best.land, at: p }; }
   // fechada de vez no dia, em reforma, ou que a fonte deixou de informar: não entra no roteiro
@@ -195,7 +195,7 @@
     if (r.show) return `Próxima sessão às ${hm(s.begin)}. Chegue uns 10 minutos antes.`;
     if (ps.force === r.id) out.push('Você escolheu começar por aqui.');
     if (freeOf(r)) { if (s.walk <= 3) out.push('Fica pertinho de você.'); return out.join(' ') || esc(r.about); }
-    const later = E.wait(r, Math.min(s.arrive + 90, c.day.close - 30), c), typ = Math.round(r.avg * c.crowd);
+    const later = E.wait(r, Math.min(s.arrive + 90, c.day.close - 30), c), typ = Math.round(E.mean(r, c));
     if (s.wait <= typ * .7) out.push(`Fila de ${s.wait} min, bem abaixo dos ${typ} min esperados para o dia.`);
     if (later >= s.wait + 10) out.push(`Em 1h30 deve subir para uns ${later} min.`);
     if (s.walk <= 3) out.push('Fica pertinho de você.');
@@ -390,7 +390,7 @@
       else if (w?.free) { v = w.free === 'livre' ? 'Livre' : 'Aberto'; k = 'lo'; say = v + ', sem fila informada'; }
       else if (i.nw && !w) { v = '•'; k = 'soft'; say = 'sem fila informada'; }
       else if (b) { v = b.now ? 'Já' : hm(b.t); k = cls(b.w); say = b.now ? `melhor agora, ${b.w} min` : `melhor às ${v}, ${b.w} min`; }
-      else { const g = w ? delta(i) : 0; tr = g >= 10 ? '▲' : g <= -10 ? '▼' : ''; v = w ? w.w : Math.round(i.avg * c.crowd); k = cls(v); say = `${v} min${tr ? tr === '▲' ? ', subindo' : ', caindo' : ''}`; if (w?.est) { v = '~' + v; say += ', estimativa'; } }
+      else { const g = w ? delta(i) : 0; tr = g >= 10 ? '▲' : g <= -10 ? '▼' : ''; v = w ? w.w : Math.round(E.mean(i, c)); k = cls(v); say = `${v} min${tr ? tr === '▲' ? ', subindo' : ', caindo' : ''}`; if (w?.est) { v = '~' + v; say += ', estimativa'; } }
       return { v, k, say, tr };
   }
   function map() {
@@ -451,7 +451,7 @@
       ${dn.length ? `<h2>Já feito</h2>${dn.map(id => `<button class="row done" data-undo="${id}">${thumb(E.byId[id])}<span><b>${esc(E.byId[id].name)}</b><small>Toque para devolver ao roteiro</small></span></button>`).join('')}` : ''}</div>`;
     },
     filas() {
-      const { lv, ctx } = result, val = r => { const w = waitNow(r); return !w ? r.avg * ctx.crowd : w.off ? 9999 : w.w; };
+      const { lv, ctx } = result, val = r => { const w = waitNow(r); return !w ? E.mean(r, ctx) : w.off ? 9999 : w.w; };
       const dist = r => E.walk(ctx.pos, r), 
         // quanto a fila está abaixo do normal para esta hora, com peso para o que a pessoa mais quer
         deal = r => val(r) >= 9999 ? 9999 : (val(r) + 5) / (E.typical(r, lv ? ctx.now : ctx.day.open + 120, ctx.day) * ctx.crowd + 5) / [.6, 1, 1.5][priOf(r)],
@@ -479,7 +479,7 @@
       <h2>Passar para outro celular</h2><p class="soft">Copia suas escolhas e o que já fez em todos os parques. Não inclui sua localização.</p><div class="act"><button data-do="share">Enviar meu plano</button><button data-do="paste">Colar plano recebido</button></div>
       <h2>Se algo travar</h2><div class="act"><button data-do="reset">Recomeçar o dia neste parque</button><button data-do="reload">Baixar o app de novo</button></div>
       <h2>O que visitar</h2>${E.ITEMS.filter(i => i.meal || vis(i)).map(i => `<div class="item"><div class="head">${thumb(i)}<span><b>${esc(i.name)}</b><small>${i.min ? `altura mínima ${(i.min / 100).toFixed(2).replace('.', ',')} m` : ''}${tooShort(i) ? ', fora do roteiro' : ''}</small></span></div><div class="seg">${[[2, 'Imperdível'], [1, 'Quero ir'], [0, 'Pular']].map(([v, n]) => `<button data-pri="${i.id}:${v}" aria-pressed="${priOf(i) === v}">${n}</button>`).join('')}</div></div>`).join('')}
-      <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 (<a href="https://queue-times.com">Queue-Times</a>) e é uma estimativa: se corrige com a fila real. Previsão do tempo: <a href="https://open-meteo.com/">Open-Meteo.com</a>. Pratos para provar: páginas dos parques e guias, conferidos em dezembro de 2026. Mapa, comida, lojas e banheiros: © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Cardápios: sites dos parques, WDW News Today e The Mouse For Less. Lockers, detector e troca com criança: Universal, SeaWorld, Busch Gardens, planDisney, TouringPlans, Orlando Informer, Favorite Grampy Travels, Main Street Magic e Theme Park Insider, em dezembro de 2026. As regras podem mudar; confira na entrada da atração. Dicas de começo de dia: os blogs com link em Roteiro. As alturas podem mudar: confirme na placa da atração. Fotos do Wikimedia Commons, com autor e licença ao tocar na atração, recortadas e reduzidas. Onde não há foto livre, a imagem é uma ilustração feita com IA. App pessoal, sem ligação com os parques.</p></div>`;
+      <h2>De onde vêm os números</h2><p class="soft">Filas, horários e shows ao vivo: <a href="https://themeparks.wiki">ThemeParks.wiki</a>. A previsão parte da espera média de 2026 (<a href="https://queue-times.com">Queue-Times</a>) e é uma estimativa: se corrige com a fila real. Em dia cheio, SeaWorld, Busch Gardens e Universal Studios usam também as filas que medimos de 26 a 28/12/2026. Previsão do tempo: <a href="https://open-meteo.com/">Open-Meteo.com</a>. Pratos para provar: páginas dos parques e guias, conferidos em dezembro de 2026. Mapa, comida, lojas e banheiros: © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Cardápios: sites dos parques, WDW News Today e The Mouse For Less. Lockers, detector e troca com criança: Universal, SeaWorld, Busch Gardens, planDisney, TouringPlans, Orlando Informer, Favorite Grampy Travels, Main Street Magic e Theme Park Insider, em dezembro de 2026. As regras podem mudar; confira na entrada da atração. Dicas de começo de dia: os blogs com link em Roteiro. As alturas podem mudar: confirme na placa da atração. Fotos do Wikimedia Commons, com autor e licença ao tocar na atração, recortadas e reduzidas. Onde não há foto livre, a imagem é uma ilustração feita com IA. App pessoal, sem ligação com os parques.</p></div>`;
     },
   };
   // antes de abrir, algumas atrações já informam fila: mostra o número real, separado da previsão
@@ -522,7 +522,7 @@
   function delFix(id) { const old = st.fix; st.fix = old.filter(f => f.id !== id); compute(); return () => { st.fix = old; }; }
   function saveCar() { const v = i => $('#c-' + i).value.trim(); st.car = { g: v('g'), a: v('a'), f: v('f'), n: v('n'), at: st.car?.at || null, when: now() }; }
   function rideRow(r) {
-    const w = waitNow(r), b = best(r), d = doneToday().includes(r.id), v = w ? w.w : Math.round(r.avg * result.ctx.crowd);
+    const w = waitNow(r), b = best(r), d = doneToday().includes(r.id), v = w ? w.w : Math.round(E.mean(r, result.ctx));
     const l = result.ctx.live?.[r.id], sr = result.lv && l?.single != null && !w.off ? `, individual ${l.single} min` : '';
     const tip = w?.off ? '' : b && b.w <= v * .7 && v >= 20 ? `, melhor às ${hm(b.t)} (${b.w} min)` : '';
     return `<button class="row ${d ? 'done' : ''}" data-ride="${r.id}">${thumb(r)}<span><b>${esc(r.name)}</b><small>${E.LANDS[r.land].name}${trend(r)}${sr}${tip}${w?.free ? '' : w?.est ? ', estimativa' : ''}</small>${norm(r, w)}${llTxt(r)}</span><span class="num ${w?.off || (!w && r.nw) ? 'soft' : cls(v)}">${w?.off || w?.free ? `<small>${w.off || w.free}</small>` : r.nw ? '<small>sem fila informada</small>' : `${v} <small>min</small>`}</span></button>`;
@@ -580,7 +580,7 @@
   // tudo o que serve para os pequenos neste parque, do mais perto para o mais longe
   function kidList() {
     const { ctx, lv } = result, pos = ctx.pos.at, sort = l => l.sort((a, b) => E.meters(pos, a.at) - E.meters(pos, b.at)), cm = m => (m / 100).toFixed(2).replace('.', ',');
-    const row = i => { const w = i.show ? null : waitNow(i), n = i.show ? E.times(i, ctx).filter(t => !lv || t >= ctx.now) : [], v = i.show ? n.length ? hm(n[0]) : '–' : w?.off || w?.free || (w ? `${w.w} min` : i.play ? 'livre' : i.nw ? 'sem fila informada' : `~${Math.round(i.avg * ctx.crowd)} min`); return `<button class="row" data-ride="${i.id}">${thumb(i)}<span><b>${esc(i.name)}</b><small>${esc(i.kind || '')}, ${mins(i.at)} min a pé</small>${i.show ? '' : `<small class="nv ${tooShort(i) ? 'hi' : 'soft'}">${tooShort(i) ? 'Não pode com a altura informada' : esc(i.rule || (i.min ? `Altura mínima ${cm(i.min)} m` : 'Sem altura mínima informada'))}</small>`}</span><span class="num ${i.show ? 'show' : w?.off ? 'soft' : w ? cls(w.w) : 'soft'}"><small>${v}</small></span></button>`; };
+    const row = i => { const w = i.show ? null : waitNow(i), n = i.show ? E.times(i, ctx).filter(t => !lv || t >= ctx.now) : [], v = i.show ? n.length ? hm(n[0]) : '–' : w?.off || w?.free || (w ? `${w.w} min` : i.play ? 'livre' : i.nw ? 'sem fila informada' : `~${Math.round(E.mean(i, ctx))} min`); return `<button class="row" data-ride="${i.id}">${thumb(i)}<span><b>${esc(i.name)}</b><small>${esc(i.kind || '')}, ${mins(i.at)} min a pé</small>${i.show ? '' : `<small class="nv ${tooShort(i) ? 'hi' : 'soft'}">${tooShort(i) ? 'Não pode com a altura informada' : esc(i.rule || (i.min ? `Altura mínima ${cm(i.min)} m` : 'Sem altura mínima informada'))}</small>`}</span><span class="num ${i.show ? 'show' : w?.off ? 'soft' : w ? cls(w.w) : 'soft'}"><small>${v}</small></span></button>`; };
     const R = E.RIDES.filter(i => i.kid), sec = (t, l) => l.length ? `<h2>${t}</h2>${sort(l).map(row).join('')}` : '';
     $('#dlg').className = 'full'; $('#dlg').innerHTML = `<div class="shead"><h2 style="flex:1;align-self:center">Para crianças</h2><button data-do="close" aria-label="Fechar">${ic('x')}</button></div><p class="soft">${E.PARK.name}. Primeiro, o que está mais perto. ${lv ? '' : 'O parque está fechado ou você está vendo outro dia: os tempos são previsão.'}</p><label class="set"><span>Altura da criança menor, em cm<small>Tira do roteiro o que ela não pode ir</small></span><input type="number" id="k-height" data-set="height" inputmode="numeric" min="50" max="210" value="${st.height || ''}"></label>${sec('Brinquedos', R.filter(i => !i.play))}${sec('Parquinhos e bichos', R.filter(i => i.play))}${sec('Shows e personagens', E.SHOWS.filter(i => i.kid))}<p class="cred">Alturas informadas pelos parques em dezembro de 2026. A placa na entrada é a que vale. “Sem fila informada” quer dizer que o parque não publica a espera.</p>`;
     if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0;

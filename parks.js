@@ -2,6 +2,8 @@
 // avg = espera média em 2026 (Queue-Times, jan-dez; no Epic, fontes citadas no app). curve = quanto a fila foge da média
 // em 8 pontos do dia: abertura, +1h, +2h, almoço, meio da tarde, fim da tarde, 2h antes de fechar, 30 min antes de fechar.
 // As curvas dos parques fora do Epic são estimativas por tipo de atração; a fila ao vivo corrige.
+// busy = correção da curva no nível Cheio, nos mesmos 8 pontos, tirada das filas medidas em 26, 27 e 28/12/2026.
+// Só entrou onde diminuiu o erro também em dias fora do ajuste; no Universal Studios vale metade.
 (function (root) {
   const h = (...a) => a.map(s => { const [x, y] = s.split(':'); return x * 60 + +y; });
   const TOP = [.7, 1.1, 1.15, 1.1, 1.05, 1, .85, .7], STD = [.35, .85, 1.15, 1.2, 1.15, 1.05, .85, .6], WET = [.2, .6, 1.1, 1.4, 1.4, 1.1, .6, .3];
@@ -41,7 +43,7 @@
       ],
     },
     usf: {
-      name: 'Universal Studios', api: 'eb3f4560-2383-4a36-9152-6b3e5ed6bc57', entrance: [28.4750, -81.4678], first: 'minion', art: 'magia',
+      name: 'Universal Studios', api: 'eb3f4560-2383-4a36-9152-6b3e5ed6bc57', entrance: [28.4750, -81.4678], busy: [1.15, .95, 1.1, 1.3, 1.4, 1.25, 1.25, 1.15], first: 'minion', art: 'magia',
       lands: { minion: { name: 'Minion Land' }, prod: { name: 'Production Central' }, ny: { name: 'Nova York' }, potter: { name: 'Beco Diagonal' }, expo: { name: 'World Expo e Springfield' }, dream: { name: 'DreamWorks Land' }, holly: { name: 'Hollywood' } },
       rides: [
         r('70ac72a3-9675-4c41-a1b1-e4801072927a', 'Harry Potter and the Escape from Gringotts', 'Gringotts', 'potter', [28.47972, -81.46992], 41, 8, 107, 2, STD, { sr: 1 }),
@@ -91,7 +93,7 @@
       ],
     },
     sea: {
-      name: 'SeaWorld Orlando', api: '27d64dee-d85e-48dc-ad6d-8077445cd946', entrance: [28.4121, -81.4627], first: 'norte', art: 'cometas',
+      name: 'SeaWorld Orlando', api: '27d64dee-d85e-48dc-ad6d-8077445cd946', entrance: [28.4121, -81.4627], busy: [.5, .5, .7, 1.15, 2.15, 2.15, 1.85, 1.6], first: 'norte', art: 'cometas',
       lands: { norte: { name: 'Entrada e recifes' }, gelo: { name: 'Mar de Gelo' }, lendas: { name: 'Mar das Lendas' }, lago: { name: 'Beira do lago' }, sul: { name: 'Mar do Mistério' }, poder: { name: 'Mar do Poder' }, sesame: { name: 'Vila Sésamo' } },
       rides: [
         r('ac87a612-ca6b-4478-84e3-c3ac12bf34ca', 'Mako', 'Mako', 'sul', [28.40923, -81.45990], 13, 4, 137, 2, STD),
@@ -115,7 +117,7 @@
       ],
     },
     bgt: {
-      name: 'Busch Gardens Tampa', api: 'fc40c99a-be0a-42f4-a483-1e939db275c2', entrance: [28.0330, -82.4227], first: 'marrocos', art: 'berk',
+      name: 'Busch Gardens Tampa', api: 'fc40c99a-be0a-42f4-a483-1e939db275c2', entrance: [28.0330, -82.4227], busy: [.65, .65, .75, 2.5, 2.65, 3.45, 3.2, 2.55], first: 'marrocos', art: 'berk',
       lands: { marrocos: { name: 'Marrocos' }, egito: { name: 'Egito' }, crown: { name: 'Crown Colony' }, nairobi: { name: 'Nairóbi' }, pantopia: { name: 'Pantopia' }, congo: { name: 'Congo' }, stanley: { name: 'Stanleyville' }, safari: { name: 'Vila Sésamo' } },
       rides: [
         r('25b301aa-7e57-4aa3-b5e0-1a3ecbc66c46', 'Iron Gwazi', 'Iron Gwazi', 'marrocos', [28.03372, -82.42334], 19, 4, 122, 2, STD),
